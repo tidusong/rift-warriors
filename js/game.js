@@ -835,42 +835,48 @@
     });
   }
 
-  // UI: Action Bar
+  // UI: Action Bar (only shows abilities you have learned + potions if you carry any!)
   function buildActionBar() {
     const bar = document.getElementById("actionBar");
     bar.innerHTML = "";
     faction.abilities.forEach((ab) => {
       const rank = player.ranks[ab.id];
+      if (rank <= 0) return;
       const slot = document.createElement("div");
-      slot.className = "slot" + (rank === 0 ? " locked" : "");
+      slot.className = "slot";
       slot.dataset.ab = ab.id;
-      slot.title = `${ab.name}${rank > 0 ? ` (Rank ${rank})` : " — Train at Trainer"}`;
+      slot.title = `${ab.name} (Rank ${rank})`;
       slot.innerHTML = `
         <span class="slot-key">${ab.key}</span>
         <span class="slot-icon">${ab.icon}</span>
-        ${rank > 0 ? `<span class="slot-rank">R${rank}</span>` : ""}
+        <span class="slot-rank">R${rank}</span>
         <div class="slot-cd hidden" id="cd-${ab.id}"></div>
       `;
       slot.addEventListener("click", () => {
-        if (mode === "play" && rank > 0) castAbility(ab.id);
+        if (mode === "play") castAbility(ab.id);
       });
       bar.appendChild(slot);
     });
 
-    // Healing Potion slot (H) — restock at the Innkeeper!
-    const potSlot = document.createElement("div");
-    potSlot.className = "slot" + (player.potions <= 0 ? " locked" : "");
-    potSlot.dataset.ab = "potion";
-    potSlot.title = `Healing Potion (${player.potions}/${MAX_POTIONS}) — Press H to drink • Buy at Innkeeper`;
-    potSlot.innerHTML = `
-      <span class="slot-key">H</span>
-      <span class="slot-icon">🧪</span>
-      <span class="slot-rank" id="potCount">x${player.potions}</span>
-    `;
-    potSlot.addEventListener("click", () => {
-      if (mode === "play") usePotion();
-    });
-    bar.appendChild(potSlot);
+    // Healing Potion slot (H) — only show when carrying potions!
+    if (player.potions > 0) {
+      const potSlot = document.createElement("div");
+      potSlot.className = "slot";
+      potSlot.dataset.ab = "potion";
+      potSlot.title = `Healing Potion (${player.potions}/${MAX_POTIONS}) — Press H to drink`;
+      potSlot.innerHTML = `
+        <span class="slot-key">H</span>
+        <span class="slot-icon">🧪</span>
+        <span class="slot-rank" id="potCount">x${player.potions}</span>
+      `;
+      potSlot.addEventListener("click", () => {
+        if (mode === "play") usePotion();
+      });
+      bar.appendChild(potSlot);
+    }
+    if (bar.parentElement && bar.parentElement.classList && bar.children) {
+      bar.parentElement.classList.toggle("hidden", bar.children.length === 0);
+    }
   }
 
   function updateHUD() {
