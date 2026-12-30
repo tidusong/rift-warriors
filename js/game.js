@@ -2007,6 +2007,25 @@
   addClick("btnPauseMute", () => { settings.muted = !settings.muted; persistSettings(); applySettings(); syncMusicLabel(); });
   addClick("btnPauseNew", () => { closeModals(); openFactionSelect(); });
   addClick("btnPauseFullscreen", toggleFullscreen);
+
+  // 3-Page Comment Section wiring (General Chat / Suggestions / Report)
+  let preCommentsMode = "title";
+  if (typeof CommentsBoard !== "undefined") {
+    CommentsBoard.init({
+      getDefaultName: () => (faction ? faction.championName : "Adventurer"),
+      onOpen: () => {
+        preCommentsMode = mode;
+        if (pauseOverlay) pauseOverlay.classList.remove("active");
+        if (mode === "play") mode = "paused";
+      },
+      onClose: () => {
+        if (mode === "paused" && preCommentsMode === "play") mode = "play";
+      }
+    });
+    addClick("btnOpenCommentsTitle", () => CommentsBoard.open("general"));
+    addClick("btnOpenCommentsHud", () => CommentsBoard.open("general"));
+    addClick("btnPauseComments", () => CommentsBoard.open("report"));
+  }
   document.getElementById("btnNextStage").addEventListener("click", () => {
     if (stageIdx < faction.stages.length - 1) loadStage(stageIdx + 1);
   });
@@ -2015,6 +2034,14 @@
 
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
+    const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
+    const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    if (isTyping) {
+      if (k === "escape" && typeof CommentsBoard !== "undefined" && CommentsBoard.isOpen()) {
+        CommentsBoard.close();
+      }
+      return;
+    }
     keys[k] = true;
     if (mode === "title") {
       if (k === "arrowleft" || k === "a") {
@@ -2049,7 +2076,9 @@
       return;
     }
     if (k === "escape") {
-      if (mode === "paused") {
+      if (typeof CommentsBoard !== "undefined" && CommentsBoard.isOpen()) {
+        CommentsBoard.close();
+      } else if (mode === "paused") {
         closeModals();
       } else if (mode === "play" && faction) {
         openPauseMenu();

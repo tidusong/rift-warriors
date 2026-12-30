@@ -52,6 +52,8 @@
         <span class="footer-dot">•</span>
         <button id="btnStartStory" class="footer-link">📖 Watch Story Intro</button>
         <span class="footer-dot">•</span>
+        <button id="btnOpenCommentsTitle" class="footer-link">💬 Comments</button>
+        <span class="footer-dot">•</span>
         <span>← / → Arrow keys to choose</span>
         <span class="footer-dot">•</span>
         <span>Enter to begin</span>
@@ -143,6 +145,7 @@
         <div class="quest-actions">
           <button id="btnOpenTrainer" class="mini-btn trainer-btn hidden">📖 Train Abilities (F)</button>
           <button id="btnOpenSpellbook" class="mini-btn">Spellbook (K)</button>
+          <button id="btnOpenCommentsHud" class="mini-btn">💬 Comments</button>
           <button id="btnNextStage" class="mini-btn next-btn hidden">Advance ➔</button>
         </div>
       </div>
@@ -275,6 +278,7 @@
             <button id="btnPauseNew" class="pause-btn">New game</button>
             <button id="btnPauseFullscreen" class="pause-btn">Full screen</button>
           </div>
+          <button id="btnPauseComments" class="pause-btn" style="width:100%;">💬 Comments &amp; Bug Reports</button>
 
           <div class="pause-save-note" id="pauseSaveNote">Progress autosaves in this browser.</div>
           <div class="pause-footer-hints">
@@ -300,6 +304,48 @@
       </div>
     </div>
 
+    <!-- 3-PAGE COMMENT SECTION (General Chat, Suggestions, Report) -->
+    <div id="commentsOverlay" class="overlay">
+      <div class="pause-panel comments-panel">
+        <div class="pause-header">
+          <div class="pause-brand">
+            <span class="pause-diamond">💬</span>
+            <span>COMMUNITY BOARD</span>
+          </div>
+          <button id="btnCloseComments" class="pause-close" title="Close (Esc)">✕</button>
+        </div>
+
+        <div class="comment-tabs">
+          <button class="comment-tab active" data-tab="general">💬 General Chat</button>
+          <button class="comment-tab" data-tab="suggestions">💡 Suggestions</button>
+          <button class="comment-tab" data-tab="report">🐛 Report</button>
+        </div>
+
+        <div id="commentList" class="comment-list"></div>
+
+        <div id="commentFilterNote" class="comment-filter-note hidden"></div>
+
+        <div class="comment-composer">
+          <div class="comment-composer-top">
+            <input id="commentName" class="comment-name-input" type="text" maxlength="28" placeholder="Nickname (optional)" />
+            <div id="commentTagWrap" class="hidden">
+              <select id="commentTag" class="comment-tag-select">
+                <option value="Bug">Bug</option>
+                <option value="Visual / Wall Clip">Visual / Wall Clip</option>
+                <option value="Audio">Audio</option>
+                <option value="Balance">Balance</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+          <div class="comment-composer-row">
+            <textarea id="commentInput" class="comment-textarea" rows="2" maxlength="500" placeholder="Write a message in General Chat..."></textarea>
+            <button id="btnCommentSend" class="pause-btn accent comment-send-btn">Post</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- VICTORY / DEFEAT OVERLAY -->
     <div id="endOverlay" class="overlay">
       <div class="title-card end-card">
@@ -321,6 +367,7 @@
   <script src="js/world.js"></script>
   <script src="js/title_scene.js"></script>
   <script src="js/cutscene.js"></script>
+  <script src="js/comments.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
