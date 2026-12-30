@@ -264,6 +264,72 @@ const FACTIONS = {
           { level: 3, cost: 115, dmg: 115, radius: 145, cd: 12.0 },
           { level: 5, cost: 185, dmg: 180, radius: 175, cd: 9.5 }
         ]
+      },
+      {
+        id: "radiant_nova",
+        key: "4",
+        name: "Radiant Nova",
+        icon: "🌟",
+        type: "nova",
+        starter: false,
+        maxRank: 3,
+        energy: 28,
+        cd: 6.5,
+        desc: "Burst outward in a ring of blinding light that knocks enemies back and heals you.",
+        ranks: [
+          { level: 1, cost: 40, dmg: 38, radius: 130, heal: 22, cd: 6.5 },
+          { level: 3, cost: 85, dmg: 60, radius: 150, heal: 34, cd: 5.5 },
+          { level: 5, cost: 140, dmg: 88, radius: 170, heal: 50, cd: 4.5 }
+        ]
+      },
+      {
+        id: "sunburst_chain",
+        key: "5",
+        name: "Sunburst Chain",
+        icon: "🔗",
+        type: "chain",
+        starter: false,
+        maxRank: 3,
+        energy: 26,
+        cd: 5.5,
+        desc: "Arc golden lightning between up to 4 nearby enemies at once.",
+        ranks: [
+          { level: 2, cost: 60, dmg: 42, targets: 4, cd: 5.5 },
+          { level: 4, cost: 105, dmg: 66, targets: 5, cd: 4.6 },
+          { level: 5, cost: 150, dmg: 94, targets: 6, cd: 3.9 }
+        ]
+      },
+      {
+        id: "solar_frenzy",
+        key: "6",
+        name: "Solar Ascendance",
+        icon: "👼",
+        type: "buff_frenzy",
+        starter: false,
+        maxRank: 2,
+        energy: 30,
+        cd: 13.0,
+        desc: "Ascend in golden light for 7s: +40% Attack & Move Speed, +30% Damage, and instant shield.",
+        ranks: [
+          { level: 2, cost: 70, shield: 45, duration: 7, cd: 13.0 },
+          { level: 4, cost: 135, shield: 80, duration: 9, cd: 11.0 }
+        ]
+      },
+      {
+        id: "divine_smite",
+        key: "7",
+        name: "Heaven's Barrage",
+        icon: "🌠",
+        type: "meteor_rain",
+        starter: false,
+        maxRank: 2,
+        energy: 48,
+        cd: 14.0,
+        desc: "Rain 5 pillars of sacred sunlight across the battlefield around your cursor.",
+        ranks: [
+          { level: 3, cost: 125, dmg: 68, radius: 92, count: 5, cd: 14.0 },
+          { level: 5, cost: 195, dmg: 102, radius: 106, count: 6, cd: 11.5 }
+        ]
       }
     ],
     stages: [
@@ -443,6 +509,72 @@ const FACTIONS = {
           { level: 3, cost: 115, dmg: 125, radius: 150, cd: 11.5 },
           { level: 5, cost: 185, dmg: 195, radius: 180, cd: 9.0 }
         ]
+      },
+      {
+        id: "inferno_wave",
+        key: "4",
+        name: "Inferno Wave",
+        icon: "🌊",
+        type: "beam",
+        starter: false,
+        maxRank: 3,
+        energy: 28,
+        cd: 5.0,
+        desc: "Blast a roaring torrent of magma forward, scorching every foe in its line.",
+        ranks: [
+          { level: 1, cost: 40, dmg: 46, width: 30, cd: 5.0 },
+          { level: 3, cost: 85, dmg: 74, width: 38, cd: 4.2 },
+          { level: 5, cost: 140, dmg: 108, width: 46, cd: 3.4 }
+        ]
+      },
+      {
+        id: "searing_chains",
+        key: "5",
+        name: "Searing Chains",
+        icon: "⛓️",
+        type: "chain",
+        starter: false,
+        maxRank: 3,
+        energy: 26,
+        cd: 5.5,
+        desc: "Whip fiery chains through up to 4 nearby enemies at once.",
+        ranks: [
+          { level: 2, cost: 60, dmg: 45, targets: 4, cd: 5.5 },
+          { level: 4, cost: 105, dmg: 70, targets: 5, cd: 4.6 },
+          { level: 5, cost: 150, dmg: 98, targets: 6, cd: 3.9 }
+        ]
+      },
+      {
+        id: "blood_frenzy",
+        key: "6",
+        name: "Blood Frenzy",
+        icon: "😡",
+        type: "buff_frenzy",
+        starter: false,
+        maxRank: 2,
+        energy: 30,
+        cd: 12.5,
+        desc: "Ignite your rage for 7s: +40% Attack & Move Speed, +30% Damage, and instant shield.",
+        ranks: [
+          { level: 2, cost: 70, shield: 45, duration: 7, cd: 12.5 },
+          { level: 4, cost: 135, shield: 80, duration: 9, cd: 10.5 }
+        ]
+      },
+      {
+        id: "meteor_shower",
+        key: "7",
+        name: "Meteor Shower",
+        icon: "🔥",
+        type: "meteor_rain",
+        starter: false,
+        maxRank: 2,
+        energy: 48,
+        cd: 13.5,
+        desc: "Call down 5 volcanic meteors raining around your cursor.",
+        ranks: [
+          { level: 3, cost: 125, dmg: 74, radius: 96, count: 5, cd: 13.5 },
+          { level: 5, cost: 195, dmg: 112, radius: 112, count: 6, cd: 11.0 }
+        ]
       }
     ],
     stages: [
@@ -502,3 +634,33 @@ const FACTIONS = {
     ]
   }
 };
+
+// Collectible Loot Gear (Common / Rare / Epic — Weapons, Armor & Relics)
+const LOOT_ITEMS = [
+  { id: "w_rusty",   slot: "weapon", rarity: "common", name: "Soldier's Blade",      icon: "🗡️", dmg: 4,  hp: 0,  spd: 0,  crit: 0.02 },
+  { id: "w_prism",   slot: "weapon", rarity: "rare",   name: "Prism Edge",           icon: "💎", dmg: 9,  hp: 0,  spd: 8,  crit: 0.06 },
+  { id: "w_cinder",  slot: "weapon", rarity: "rare",   name: "Cinder Cleaver",       icon: "🪓", dmg: 12, hp: 0,  spd: 0,  crit: 0.05 },
+  { id: "w_eclipse", slot: "weapon", rarity: "epic",   name: "Eclipse Sovereign",    icon: "⚔️", dmg: 20, hp: 15, spd: 12, crit: 0.10 },
+  { id: "a_leather", slot: "armor",  rarity: "common", name: "Scout Brigandine",     icon: "🦺", dmg: 0,  hp: 20, spd: 6,  crit: 0 },
+  { id: "a_amethyst",slot: "armor",  rarity: "rare",   name: "Crystalplate Cuirass", icon: "🛡️", dmg: 0,  hp: 45, spd: 0,  crit: 0.02 },
+  { id: "a_molten",  slot: "armor",  rarity: "rare",   name: "Magmaforged Plate",    icon: "🧱", dmg: 3,  hp: 55, spd: 0,  crit: 0 },
+  { id: "a_royal",   slot: "armor",  rarity: "epic",   name: "Aegis of Two Crowns",  icon: "👑", dmg: 6,  hp: 90, spd: 10, crit: 0.04 },
+  { id: "r_feather", slot: "relic",  rarity: "common", name: "Windborne Feather",    icon: "🪶", dmg: 0,  hp: 0,  spd: 18, crit: 0.03 },
+  { id: "r_shard",   slot: "relic",  rarity: "rare",   name: "Echoing Prism Shard",  icon: "🔮", dmg: 5,  hp: 15, spd: 12, crit: 0.07 },
+  { id: "r_ember",   slot: "relic",  rarity: "rare",   name: "Heart of Emberfall",   icon: "🔥", dmg: 8,  hp: 25, spd: 0,  crit: 0.05 },
+  { id: "r_crown",   slot: "relic",  rarity: "epic",   name: "Riftcore Signet",      icon: "💍", dmg: 12, hp: 40, spd: 18, crit: 0.10 }
+];
+
+// Achievements & Trophy Milestones
+const ACHIEVEMENTS = [
+  { id: "first_blood",  icon: "⚔️", name: "First Blood",      desc: "Defeat your first enemy in battle.", reward: 25 },
+  { id: "crate_smash",  icon: "📦", name: "Loot Breaker",     desc: "Smash a wooden supply crate.", reward: 20 },
+  { id: "bounty_done",  icon: "📜", name: "Bounty Hunter",    desc: "Complete a Scout bounty.", reward: 40 },
+  { id: "slime_stomp",  icon: "🟢", name: "Slime Stomper",    desc: "Stomp 3 slime enemies in 2D Parkour.", reward: 35 },
+  { id: "daily_claim",  icon: "🎁", name: "Daily Tribute",    desc: "Open the village Daily Login Chest.", reward: 30 },
+  { id: "wish_maker",   icon: "⛲", name: "Wish Maker",       desc: "Toss a coin into the Wishing Fountain.", reward: 25 },
+  { id: "loot_hunter",  icon: "🎒", name: "Treasure Seeker",  desc: "Collect your first gear loot drop.", reward: 35 },
+  { id: "first_boss",   icon: "🏆", name: "Guardian Slayer",  desc: "Defeat any dungeon Boss Guardian.", reward: 75 },
+  { id: "raid_clear",   icon: "🔥", name: "Rift Raider",      desc: "Clear a Boss in Rift Raids Boss Rush.", reward: 100 },
+  { id: "citadel_win",  icon: "👑", name: "Crownbreaker",     desc: "Conquer all 5 Expeditions (Royal Citadel).", reward: 250 }
+];

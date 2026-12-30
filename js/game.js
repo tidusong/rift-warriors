@@ -39,7 +39,13 @@
     canvas.width = vw;
     canvas.height = vh;
   }
-  window.addEventListener("resize", resize);
+  window.addEventListener("resize", () => {
+    resize();
+    if (faction && !villageState && stageIdx >= 1) {
+      WORLD.width = Math.max(1000, vw);
+      WORLD.height = Math.max(620, vh);
+    }
+  });
   resize();
 
   // State
@@ -95,6 +101,21 @@
   let activeParkourIdx = 0;
   let selectedExpIdx = 0;
   let unlockedExp = 1; // 1..5 sequentially unlocked dungeons
+  let expTab = "story"; // story | raids
+  let isRaidMode = false;
+  let raidBossIdx = 0;
+  let inVault = false;
+  let vaultChests = [];
+  let nearVaultChest = null;
+  let nearDailyChest = false;
+  let runStartMs = Date.now();
+  let slimeStomps = 0;
+  let telegraphs = [];
+  let dodgeCd = 0;
+  let dodgeTimer = 0;
+  let dodgeVx = 0;
+  let dodgeVy = 0;
+  let frenzyTimer = 0;
   let spikeTraps = [];
   let crates = [];
 
@@ -466,6 +487,9 @@
     AudioSFX.heal();
     spawnParticles(680, WORLD.height / 2, isSun ? "#8ceeff" : "#ffaa55", 22, 160, 0.65);
     addFloater(680, WORLD.height / 2 - 42, `${picked.icon} ${picked.label}!`, "#a8f5cf", 16);
+    if (typeof GameSystems !== "undefined") {
+      GameSystems.unlockAch("wish_maker", toast, (rg) => { player.gold += rg; });
+    }
     toast(`Fountain Blessing: ${picked.label} (${picked.desc}) for ${mins}:${secs}!`);
     updateHUD();
     saveGame(false);
@@ -659,6 +683,9 @@
     nearPortal = false;
 
     if (sc.isVillage) {
+      inVault = false;
+      isRaidMode = false;
+      telegraphs = [];
       WORLD.width = 1700;
       WORLD.height = 980;
       stageCleared = true; // Player can march to Stage 1 whenever ready!
@@ -669,6 +696,7 @@
       villageState = {
         elder: { x: 415, y: 565, name: sc.elderName, quote: sc.elderQuote },
         chest: { x: 680, y: 615, opened: false },
+        dailyChest: { x: 765, y: 615, opened: typeof GameSystems !== "undefined" ? GameSystems.isDailyClaimed() : false },
         portal: { x: WORLD.width - 185, y: WORLD.height / 2 },
         signpost: { x: 545, y: 540 },
         pets: {
@@ -703,59 +731,63 @@
       toast(`Welcome to ${sc.name}! Speak with ${sc.elderName}, loot the chest, and train with ${faction.trainer.name}.`);
       AudioSFX.startVillageMusic();
     } else {
-      // Tighter, punchier themed dungeon combat arena!
-      WORLD.width = 1100;
-      WORLD.height = 680;
-      player.x = 180;
+      // FULL-SCREEN themed dungeon combat battleground!
+      inVault = false;
+      telegraphs = [];
+      WORLD.width = Math.max(1000, vw);
+      WORLD.height = Math.max(620, vh);
+      player.x = Math.min(180, WORLD.width * 0.16);
       player.y = WORLD.height / 2;
       AudioSFX.stopTitleMusic();
-      trainer = { x: 110, y: WORLD.height / 2 - 110 };
-      const exp = getActiveExp();
-      props = []; // Clean dungeon floor framed by WorldArt.drawDungeonArena!
+      trainer = { x: 105, y: WORLD.height / 2 - 110 };
+      const exp = isRaidMode ? EXPEDITIONS[raidBossIdx] : getActiveExp();
+      props = [];
 
-      // Circular floor spike traps (just like Prism Caverns!)
+      // Circular floor spike traps scaled to full-screen arena
       spikeTraps = [
-        { x: 360, y: WORLD.height / 2 + 40, r: 34, timer: 0.4, state: "idle" },
-        { x: 560, y: WORLD.height / 2 + 10, r: 34, timer: 1.8, state: "idle" },
-        { x: 780, y: WORLD.height / 2 + 30, r: 34, timer: 3.0, state: "warn" }
+        { x: WORLD.width * 0.36, y: WORLD.height * 0.56, r: 34, timer: 0.4, state: "idle" },
+        { x: WORLD.width * 0.54, y: WORLD.height * 0.50, r: 34, timer: 1.8, state: "idle" },
+        { x: WORLD.width * 0.72, y: WORLD.height * 0.54, r: 34, timer: 3.0, state: "warn" }
       ];
-      // Smashable wooden supply crates (+gold!)
       crates = [
-        { x: 220, y: WORLD.height - 135, broken: false },
-        { x: WORLD.width - 150, y: 215, broken: false },
-        { x: WORLD.width - 180, y: WORLD.height - 155, broken: false }
+        { x: WORLD.width * 0.22, y: WORLD.height - 125, broken: false },
+        { x: WORLD.width - 140,  y: 205, broken: false },
+        { x: WORLD.width - 165,  y: WORLD.height - 135, broken: false }
       ];
 
       // Spawn enemies scaled to the active Expedition dungeon!
       const isSun = faction.id === "sunforged";
-      if (sc.boss) {
+      if (sc.boss || isRaidMode) {
         // Pure 1v1 Boss Duel: ONLY yourself and the Boss!
         const dc = getDiffCfg();
-        const bHp = Math.round(exp.bossHp * dc.hpMul);
+        const bHp = Math.round(exp.bossHp * dc.hpMul * (isRaidMode ? 0.9 : 1));
         const bName = isSun ? exp.guardian : (exp.guardianAsh || exp.guardian);
         enemies.push({
           isBoss: true,
+          bossId: exp.id,
           name: bName,
           title: isSun ? exp.name : (exp.nameAsh || exp.name),
-          x: WORLD.width - 240,
+          x: WORLD.width - Math.min(250, WORLD.width * 0.22),
           y: WORLD.height / 2,
           r: 34,
           hp: bHp,
           maxHp: bHp,
-          speed: sc.boss.speed,
+          speed: sc.boss ? sc.boss.speed : 116,
           dmg: Math.round(exp.bossDmg * dc.dmgMul),
           color: exp.bossColor,
           atkCd: 0.9,
-          specialCd: 3.6,
+          specialCd: 2.8,
           hitFlash: 0
         });
-        toast(`1v1 Duel! ${bName} awaits in ${isSun ? exp.name : (exp.nameAsh || exp.name)}!`);
+        toast(isRaidMode
+          ? `Rift Raid ${raidBossIdx + 1}/5: ${bName}!`
+          : `1v1 Duel! ${bName} awaits in ${isSun ? exp.name : (exp.nameAsh || exp.name)}!`);
       } else {
         const count = stageIdx === 1 ? exp.wave1Kills : exp.wave2Kills;
         sc.goalKills = count;
         for (let i = 0; i < count; i++) {
-          const ex = 460 + Math.random() * (WORLD.width - 560);
-          const ey = 155 + Math.random() * (WORLD.height - 260);
+          const ex = WORLD.width * 0.42 + Math.random() * (WORLD.width * 0.46);
+          const ey = 145 + Math.random() * (WORLD.height - 250);
           spawnEnemy(ex, ey, sc, false);
         }
       }
@@ -778,8 +810,10 @@
     const pool = [
       { archetype: "Charger",    ability: "dash",   hpMul: 0.95, spdMul: 1.05, dmgMul: 1.05, r: 17 },
       { archetype: "Mage",       ability: "ranged", hpMul: 0.8,  spdMul: 0.88, dmgMul: 0.95, r: 16 },
-      { archetype: "Brute",      ability: "slam",   hpMul: 1.3,  spdMul: 0.82, dmgMul: 1.15, r: 20 },
-      { archetype: "Skirmisher", ability: "rapid",  hpMul: 0.9,  spdMul: 1.22, dmgMul: 0.85, r: 16 }
+      { archetype: "Brute",      ability: "slam",   hpMul: 1.35, spdMul: 0.80, dmgMul: 1.15, r: 20 },
+      { archetype: "Skirmisher", ability: "rapid",  hpMul: 0.9,  spdMul: 1.25, dmgMul: 0.85, r: 16 },
+      { archetype: "Warlock",    ability: "healer", hpMul: 0.9,  spdMul: 0.85, dmgMul: 0.85, r: 17 },
+      { archetype: "Archer",     ability: "archer", hpMul: 0.85, spdMul: 0.96, dmgMul: 0.82, r: 16 }
     ];
     const kind = pool[Math.floor(Math.random() * pool.length)];
     const hp = Math.round((elite ? 95 : 58) * scale * kind.hpMul * dc.hpMul);
@@ -796,7 +830,7 @@
       dmg: Math.round((elite ? 14 : 9) * scale * kind.dmgMul * dc.dmgMul),
       color: sc.enemyColor,
       atkCd: 0.6 + Math.random() * 0.5,
-      specialCd: 2.0 + Math.random() * 1.8,
+      specialCd: 1.8 + Math.random() * 1.6,
       hitFlash: 0
     });
   }
@@ -1037,6 +1071,10 @@
     if (pauseOverlay) pauseOverlay.classList.remove("active");
     if (lobbyOverlay) lobbyOverlay.classList.remove("active");
     if (expeditionsOverlay) expeditionsOverlay.classList.remove("active");
+    ["bagOverlay", "achOverlay", "leaderOverlay"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && el.classList) el.classList.remove("active");
+    });
     activeNpcRole = null;
     if (mode === "paused") mode = "play";
   }
@@ -1086,10 +1124,17 @@
     const guard = document.getElementById("expGuardian");
     const lore = document.getElementById("expLore");
     const btn = document.getElementById("btnStartExpedition");
-    if (title) title.textContent = eTitle;
-    if (guard) guard.textContent = eGuard;
-    if (lore) lore.textContent = exp.lore;
-    if (btn) btn.textContent = `Travel to ${eName}`;
+    if (expTab === "raids") {
+      if (title) title.textContent = "Rift Raids: Boss Rush";
+      if (guard) guard.textContent = "All 5 Guardians";
+      if (lore) lore.textContent = "Battle all 5 Dungeon Guardians back-to-back in pure 1v1 duels for massive gold rewards and Hall of Champions glory!";
+      if (btn) btn.textContent = "Start Rift Raid (Boss Rush)";
+    } else {
+      if (title) title.textContent = eTitle;
+      if (guard) guard.textContent = eGuard;
+      if (lore) lore.textContent = exp.lore;
+      if (btn) btn.textContent = `Travel to ${eName}`;
+    }
   }
 
   function openExpeditions() {
@@ -1115,27 +1160,57 @@
       vw,
       vh,
       () => {
-        // Completed parkour run -> advance to next combat wave / Boss!
         if (parkourHud && parkourHud.classList) parkourHud.classList.add("hidden");
         mode = "play";
         loadStage(runIdx === 0 ? 2 : 3);
         toast(runIdx === 0
           ? "Parkour Cleared! Wave 2 begins — stronger enemies ahead!"
-          : `Parkour Cleared! Face the Boss: ${faction.stages[3].boss.name}!`);
+          : `Parkour Cleared! Face the Boss!`);
       },
       (msg) => {
-        // Fall or spike -> redo previous combat wave, keeping ALL gold, XP, and gear!
         if (parkourHud && parkourHud.classList) parkourHud.classList.add("hidden");
         mode = "play";
         toast(msg);
         loadStage(runIdx === 0 ? 1 : 2);
+      },
+      {
+        theme: getActiveExp().theme,
+        onCoin: (g) => { player.gold += g; },
+        onSlimeStomp: () => {
+          slimeStomps++;
+          if (slimeStomps >= 3 && typeof GameSystems !== "undefined") {
+            GameSystems.unlockAch("slime_stomp", toast, (rg) => { player.gold += rg; });
+          }
+        }
       }
     );
+  }
+
+  function enterTreasureVault() {
+    inVault = true;
+    enemies = [];
+    projectiles = [];
+    spikeTraps = [];
+    telegraphs = [];
+    crates = [];
+    WORLD.width = Math.max(1000, vw);
+    WORLD.height = Math.max(620, vh);
+    player.x = 180;
+    player.y = WORLD.height / 2;
+    const cy = WORLD.height / 2;
+    vaultChests = [
+      { x: WORLD.width * 0.42, y: cy - 110, rarity: "common", label: "Gold Cache (+80g)", opened: false },
+      { x: WORLD.width * 0.56, y: cy,       rarity: "rare",   label: "Rare Gear Chest",   opened: false },
+      { x: WORLD.width * 0.42, y: cy + 110, rarity: "epic",   label: "Epic Vault Chest",  opened: false }
+    ];
+    toast("Treasure Vault Unlocked! Open all 3 chests, then step into the Exit Portal →");
   }
 
   function returnToVillage() {
     if (typeof Parkour !== "undefined") Parkour.stop();
     if (parkourHud && parkourHud.classList) parkourHud.classList.add("hidden");
+    inVault = false;
+    isRaidMode = false;
     closeModals();
     mode = "play";
     loadStage(0);
@@ -1439,11 +1514,13 @@
   // COMBAT & ABILITIES
   function basicAttack() {
     if (player.attackCd > 0) return;
-    player.attackCd = 0.34;
+    player.attackCd = frenzyTimer > 0 ? 0.22 : 0.34;
     AudioSFX.swing();
     const ang = player.angle;
     const range = 74;
-    const dmg = 16 + (player.level - 1) * 5 + getWeaponBonus() + (player.buff && player.buff.id === "might" ? 6 : 0);
+    const gb = typeof GameSystems !== "undefined" ? GameSystems.getGearBonus() : { dmg: 0 };
+    const rawDmg = 16 + (player.level - 1) * 5 + getWeaponBonus() + gb.dmg + (player.buff && player.buff.id === "might" ? 6 : 0);
+    const dmg = Math.round(rawDmg * (frenzyTimer > 0 ? 1.3 : 1));
     effects.push({ type: "arc", x: player.x, y: player.y, angle: ang, range, spread: 1.0, color: faction.secondary, life: 0.16, maxLife: 0.16 });
     let hitAny = false;
     enemies.forEach((e) => {
@@ -1458,7 +1535,7 @@
       }
     });
     if (hitAny) AudioSFX.hit();
-    // Smashable dungeon crates (+gold!)
+    // Smashable dungeon crates (+gold & occasional loot!)
     if (!villageState && crates.length > 0) {
       crates.forEach((c) => {
         if (!c.broken && dist(player.x, player.y, c.x, c.y) <= range + 20) {
@@ -1468,6 +1545,17 @@
           AudioSFX.coin();
           spawnParticles(c.x, c.y, "#c98b47", 12, 140, 0.45);
           addFloater(c.x, c.y - 18, `+${g}g`, "#ffd966", 14);
+          if (typeof GameSystems !== "undefined") {
+            GameSystems.unlockAch("crate_smash", toast, (rg) => { player.gold += rg; });
+            if (Math.random() < 0.35) {
+              const drop = GameSystems.rollLoot("common");
+              if (drop) {
+                GameSystems.addItem(drop);
+                GameSystems.unlockAch("loot_hunter", toast, (rg) => { player.gold += rg; });
+                toast(`Loot Drop: ${drop.icon} ${drop.name} (${drop.rarity}) — Press I!`);
+              }
+            }
+          }
         }
       });
     }
@@ -1580,6 +1668,37 @@
         if (dist(tx, ty, e.x, e.y) <= spec.radius + e.r) damageEnemy(e, spec.dmg, true);
       });
       shake = Math.max(shake, 11);
+    } else if (ab.type === "chain") {
+      isSun ? AudioSFX.castSun() : AudioSFX.castAsh();
+      const targets = enemies.slice().sort((a, b) => dist(player.x, player.y, a.x, a.y) - dist(player.x, player.y, b.x, b.y)).slice(0, spec.targets || 4);
+      let prevX = player.x, prevY = player.y;
+      targets.forEach((t) => {
+        effects.push({ type: "beam", x1: prevX, y1: prevY, x2: t.x, y2: t.y, width: 10, color: faction.secondary, life: 0.28, maxLife: 0.28 });
+        damageEnemy(t, spec.dmg, true);
+        prevX = t.x; prevY = t.y;
+      });
+      shake = Math.max(shake, 6);
+    } else if (ab.type === "buff_frenzy") {
+      AudioSFX.levelUp();
+      frenzyTimer = spec.duration || 7;
+      player.shield = Math.max(player.shield, spec.shield || 45);
+      effects.push({ type: "pillar", x: player.x, y: player.y, color: faction.primary, life: 0.7, maxLife: 0.7 });
+      toast(`${ab.name}! +40% Speed & +30% Damage for ${frenzyTimer}s!`);
+    } else if (ab.type === "meteor_rain") {
+      isSun ? AudioSFX.castSun() : AudioSFX.castAsh();
+      const cnt = spec.count || 5;
+      for (let i = 0; i < cnt; i++) {
+        const ox = (Math.random() - 0.5) * 260;
+        const oy = (Math.random() - 0.5) * 180;
+        const tx = clamp(worldMx + ox, 80, WORLD.width - 80);
+        const ty = clamp(worldMy + oy, 110, WORLD.height - 60);
+        effects.push({ type: "meteor", x: tx, y: ty, r: spec.radius, color: faction.primary, life: 0.55, maxLife: 0.55 });
+        spawnParticles(tx, ty, faction.primary, 18, 200, 0.55);
+        enemies.slice().forEach((e) => {
+          if (dist(tx, ty, e.x, e.y) <= spec.radius + e.r) damageEnemy(e, spec.dmg, true);
+        });
+      }
+      shake = Math.max(shake, 12);
     }
   }
 
@@ -1594,7 +1713,8 @@
   }
 
   function damageEnemy(e, amount, heavy) {
-    const isCrit = Math.random() < (heavy ? 0.24 : 0.14);
+    const gb = typeof GameSystems !== "undefined" ? GameSystems.getGearBonus() : { crit: 0 };
+    const isCrit = Math.random() < ((heavy ? 0.24 : 0.14) + (gb.crit || 0));
     const dmg = Math.round(amount * (isCrit ? 1.55 : 1));
     e.hp -= dmg;
     e.hitFlash = settings.shakeFlash ? 0.12 : 0;
@@ -1620,12 +1740,24 @@
     if (idx === -1) return;
     enemies.splice(idx, 1);
     totalKills++;
+    if (typeof GameSystems !== "undefined") {
+      GameSystems.unlockAch("first_blood", toast, (rg) => { player.gold += rg; });
+      if (!e.isBoss && Math.random() < 0.22) {
+        const drop = GameSystems.rollLoot("common");
+        if (drop) {
+          GameSystems.addItem(drop);
+          GameSystems.unlockAch("loot_hunter", toast, (rg) => { player.gold += rg; });
+          toast(`Loot Drop: ${drop.icon} ${drop.name} (${drop.rarity}) — Press I!`);
+        }
+      }
+    }
     if (!e.isBoss) killsThisStage++;
     if (player.bountyVanguardAccepted && !player.bountyVanguardClaimed && totalKills >= 5) {
       player.bountyVanguardClaimed = true;
       player.gold += 85;
       AudioSFX.coin();
       toast("Scout Bounty Complete! +85g Vanguard bonus earned!");
+      if (typeof GameSystems !== "undefined") GameSystems.unlockAch("bounty_done", toast, (rg) => { player.gold += rg; });
     }
     const dc = getDiffCfg();
     const xpGain = Math.round((e.isBoss ? 140 : 24 + stageIdx * 10) * dc.rewardMul);
@@ -1638,19 +1770,46 @@
     if (e.isBoss) {
       AudioSFX.levelUp();
       player.gold += 150;
+      if (typeof GameSystems !== "undefined") {
+        GameSystems.unlockAch("first_boss", toast, (rg) => { player.gold += rg; });
+        if (isRaidMode) GameSystems.unlockAch("raid_clear", toast, (rg) => { player.gold += rg; });
+        if (selectedExpIdx >= 4) GameSystems.unlockAch("citadel_win", toast, (rg) => { player.gold += rg; });
+        GameSystems.submitScore({
+          name: faction.championName,
+          faction: faction.id,
+          difficulty: settings.difficulty,
+          level: player.level,
+          kills: totalKills,
+          clearMs: Math.max(5000, Date.now() - runStartMs),
+          mode: isRaidMode ? "raid" : "campaign"
+        });
+      }
+      if (isRaidMode) {
+        if (raidBossIdx < EXPEDITIONS.length - 1) {
+          raidBossIdx++;
+          toast(`Boss ${raidBossIdx}/5 Cleared! Next Guardian incoming...`);
+          setTimeout(() => { if (faction && isRaidMode) loadStage(3); }, 1300);
+        } else {
+          player.gold += 300;
+          toast("RIFT RAIDS CHAMPION! +300g bonus — Entering Treasure Vault!");
+          isRaidMode = false;
+          setTimeout(() => { if (faction) enterTreasureVault(); }, 1200);
+        }
+        return;
+      }
       if (selectedExpIdx + 1 >= unlockedExp && unlockedExp < 5) {
         unlockedExp = selectedExpIdx + 2;
         settings.unlockedExp = unlockedExp;
         persistSettings();
         const nextName = EXPEDITIONS[unlockedExp - 1].name;
-        toast(`Victory! ${e.name} defeated (+150g)! Unlocked: ${nextName}!`);
+        toast(`Victory! ${e.name} defeated (+150g)! Unlocked: ${nextName}! Entering Treasure Vault...`);
       } else {
-        toast(`Victory! ${e.name} defeated (+150g bonus)! Returning to town...`);
+        toast(`Victory! ${e.name} defeated (+150g)! Entering Treasure Vault...`);
       }
       saveGame(false);
       setTimeout(() => {
-        if (faction) returnToVillage();
-      }, 1800);
+        if (faction) enterTreasureVault();
+      }, 1300);
     } else if (!sc.boss && killsThisStage >= sc.goalKills && !stageCleared) {
       stageCleared = true;
       AudioSFX.train();
@@ -1764,9 +1923,11 @@
       saveGame(false);
     }
 
-    // Cooldowns, regen & Fountain Blessing timer
+    // Cooldowns, regen, Dodge Roll, Frenzy & Fountain Blessing timer
     player.attackCd = Math.max(0, player.attackCd - dt);
     player.invuln = Math.max(0, player.invuln - dt);
+    dodgeCd = Math.max(0, dodgeCd - dt);
+    if (frenzyTimer > 0) frenzyTimer = Math.max(0, frenzyTimer - dt);
     const eRegen = player.buff && player.buff.id === "energy" ? 17.5 : 14;
     player.energy = Math.min(player.maxEnergy, player.energy + eRegen * dt);
     if (player.buff) {
@@ -1793,7 +1954,14 @@
 
     // Movement & 2.5D solid building/fountain/tree collision
     player.isMoving = false;
-    if (player.dashTimer > 0) {
+    if (dodgeTimer > 0) {
+      dodgeTimer -= dt;
+      player.isMoving = true;
+      player.x = clamp(player.x + dodgeVx * dt, 40, WORLD.width - 40);
+      player.y = clamp(player.y + dodgeVy * dt, 40, WORLD.height - 40);
+      WorldArt.resolveWorldCollisions(player, 16, props, WORLD);
+      if (Math.random() < 0.6) spawnParticles(player.x, player.y + 14, "#e8dfc8", 1, 50, 0.25);
+    } else if (player.dashTimer > 0) {
       player.dashTimer -= dt;
       player.isMoving = true;
       player.x = clamp(player.x + player.dashVx * dt, 40, WORLD.width - 40);
@@ -1813,7 +1981,8 @@
       if (mx !== 0 || my !== 0) {
         player.isMoving = true;
         const len = Math.hypot(mx, my);
-        const effSpeed = player.speed * (player.buff && player.buff.id === "speed" ? 1.15 : 1);
+        const gb = typeof GameSystems !== "undefined" ? GameSystems.getGearBonus() : { spd: 0 };
+        const effSpeed = (player.speed + (gb.spd || 0)) * (player.buff && player.buff.id === "speed" ? 1.15 : 1) * (frenzyTimer > 0 ? 1.3 : 1);
         player.x = clamp(player.x + (mx / len) * effSpeed * dt, 40, WORLD.width - 40);
         player.y = clamp(player.y + (my / len) * effSpeed * dt, 40, WORLD.height - 40);
         WorldArt.resolveWorldCollisions(player, 16, props, WORLD);
@@ -1911,6 +2080,22 @@
       ? dist(player.x, player.y, villageState.chest.x, villageState.chest.y) < 72
       : false;
     nearPortal = villageState ? dist(player.x, player.y, villageState.portal.x, villageState.portal.y) < 70 : false;
+    nearDailyChest = villageState && villageState.dailyChest && !villageState.dailyChest.opened
+      ? dist(player.x, player.y, villageState.dailyChest.x, villageState.dailyChest.y) < 68
+      : false;
+    nearVaultChest = null;
+    if (inVault) {
+      for (const vc of vaultChests) {
+        if (!vc.opened && dist(player.x, player.y, vc.x, vc.y) < 68) {
+          nearVaultChest = vc;
+          break;
+        }
+      }
+      if (dist(player.x, player.y, WORLD.width - 140, WORLD.height / 2) < 68) {
+        returnToVillage();
+        return;
+      }
+    }
     nearFountain = villageState ? dist(player.x, player.y, 680, WORLD.height / 2) < 92 : false;
     nearSign = villageState && villageState.signpost ? dist(player.x, player.y, villageState.signpost.x, villageState.signpost.y) < 64 : false;
     nearDoor = null;
@@ -1945,7 +2130,13 @@
       return;
     }
 
-    if (nearChest) {
+    if (nearVaultChest) {
+      interactPrompt.textContent = `Press F to open ${nearVaultChest.label}`;
+      interactPrompt.classList.remove("hidden");
+    } else if (nearDailyChest) {
+      interactPrompt.textContent = "Press F to open Daily Login Chest (+100g & Gear!)";
+      interactPrompt.classList.remove("hidden");
+    } else if (nearChest) {
       interactPrompt.textContent = "Press F to open Supply Chest (+50g)";
       interactPrompt.classList.remove("hidden");
     } else if (nearSign) {
@@ -1973,6 +2164,25 @@
       interactPrompt.classList.remove("hidden");
     } else {
       interactPrompt.classList.add("hidden");
+    }
+
+    // Active red telegraph execution (Charger lunge, Brute slam, Boss meteors!)
+    for (let i = telegraphs.length - 1; i >= 0; i--) {
+      const tg = telegraphs[i];
+      tg.life -= dt;
+      if (tg.life <= 0) {
+        if (tg.onFire) tg.onFire();
+        telegraphs.splice(i, 1);
+      }
+    }
+
+    // PeerJS online co-op sync
+    if (typeof RiftNet !== "undefined" && RiftNet.isConnected()) {
+      RiftNet.sendState({
+        x: player.x, y: player.y, angle: player.angle,
+        isMoving: !!player.isMoving, attackCd: player.attackCd,
+        weaponTier: player.weaponTier, armorTier: player.armorTier
+      });
     }
 
     // Enemies AI with Randomized Archetype Abilities (skip harmless Training Dummy!)
@@ -2025,6 +2235,49 @@
             life: 2.2
           });
         }
+      } else if (e.ability === "archer") {
+        // Archer: 3-arrow rapid fan spread!
+        if (d > 280) {
+          e.x = clamp(e.x + Math.cos(a) * e.speed * dt, 40, WORLD.width - 40);
+          e.y = clamp(e.y + Math.sin(a) * e.speed * dt, 40, WORLD.height - 40);
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = 2.9;
+          for (const off of [-0.22, 0, 0.22]) {
+            projectiles.push({
+              fromPlayer: false,
+              x: e.x + Math.cos(a + off) * 18,
+              y: e.y + Math.sin(a + off) * 18,
+              vx: Math.cos(a + off) * 320,
+              vy: Math.sin(a + off) * 320,
+              r: 6,
+              dmg: Math.round(e.dmg * 0.85),
+              color: "#ffe26a",
+              life: 2.0
+            });
+          }
+        }
+      } else if (e.ability === "healer") {
+        // Warlock: heal nearby wounded allies (or fire dark orb if solo)!
+        if (d < 190) {
+          e.x = clamp(e.x - Math.cos(a) * e.speed * 0.65 * dt, 40, WORLD.width - 40);
+          e.y = clamp(e.y - Math.sin(a) * e.speed * 0.65 * dt, 40, WORLD.height - 40);
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = 3.6;
+          const ally = enemies.find((al) => al !== e && !al.isDummy && al.hp < al.maxHp);
+          if (ally) {
+            ally.hp = Math.min(ally.maxHp, ally.hp + 26);
+            effects.push({ type: "ring", x: ally.x, y: ally.y, r: 44, color: "#d580ff", life: 0.4, maxLife: 0.4 });
+            addFloater(ally.x, ally.y - 24, "+26", "#e2a8ff", 12);
+          } else {
+            projectiles.push({
+              fromPlayer: false, x: e.x, y: e.y,
+              vx: Math.cos(a) * 260, vy: Math.sin(a) * 260,
+              r: 8, dmg: e.dmg, color: "#d580ff", life: 2.2
+            });
+          }
+        }
       } else {
         // Melee / Boss / Charger / Brute / Skirmisher
         if (d > e.r + player.r + 6) {
@@ -2037,27 +2290,105 @@
         }
 
         if (e.ability === "dash" && e.specialCd <= 0 && d > 85 && d < 360) {
-          // Charger: quick lunge toward hero!
-          e.specialCd = 3.5;
-          e.x = clamp(e.x + Math.cos(a) * 115, 40, WORLD.width - 40);
-          e.y = clamp(e.y + Math.sin(a) * 115, 40, WORLD.height - 40);
-          spawnParticles(e.x, e.y, e.color, 10, 140, 0.35);
-          if (dist(e.x, e.y, player.x, player.y) < e.r + player.r + 22) {
-            damagePlayer(Math.round(e.dmg * 1.2));
-          }
-        } else if (e.ability === "slam" && e.specialCd <= 0 && d < 160) {
-          // Brute: mini AoE shockwave ring!
-          e.specialCd = 4.0;
-          effects.push({ type: "ring", x: e.x, y: e.y, r: 98, color: e.color, life: 0.4, maxLife: 0.4 });
-          if (d < 98 + player.r) damagePlayer(Math.round(e.dmg * 1.25));
+          // Charger: telegraphed red line BEFORE lunging!
+          e.specialCd = 3.8;
+          const tx = clamp(e.x + Math.cos(a) * 145, 70, WORLD.width - 70);
+          const ty = clamp(e.y + Math.sin(a) * 145, 120, WORLD.height - 60);
+          telegraphs.push({
+            kind: "line", x1: e.x, y1: e.y, x2: tx, y2: ty, width: 26, life: 0.55, maxLife: 0.55,
+            onFire: () => {
+              if (!enemies.includes(e)) return;
+              e.x = tx; e.y = ty;
+              spawnParticles(e.x, e.y, e.color, 10, 140, 0.35);
+              if (dist(e.x, e.y, player.x, player.y) < e.r + player.r + 22) damagePlayer(Math.round(e.dmg * 1.2));
+            }
+          });
+        } else if (e.ability === "slam" && e.specialCd <= 0 && d < 170) {
+          // Brute: telegraphed red circle BEFORE smashing!
+          e.specialCd = 4.2;
+          const sx = e.x, sy = e.y;
+          telegraphs.push({
+            kind: "circle", x: sx, y: sy, r: 98, life: 0.65, maxLife: 0.65,
+            onFire: () => {
+              effects.push({ type: "ring", x: sx, y: sy, r: 98, color: e.color, life: 0.4, maxLife: 0.4 });
+              if (dist(sx, sy, player.x, player.y) < 98 + player.r) damagePlayer(Math.round(e.dmg * 1.25));
+            }
+          });
         }
       }
 
       if (e.isBoss && e.specialCd <= 0) {
-        e.specialCd = 3.8;
-        effects.push({ type: "ring", x: e.x, y: e.y, r: 140, color: e.color, life: 0.45, maxLife: 0.45 });
-        AudioSFX.castAsh();
-        if (d < 140 + player.r) damagePlayer(Math.round(e.dmg * 1.25));
+        // 5 Unique Guardian Boss Signature Attack Patterns!
+        e.specialCd = 3.4;
+        const bx = e.x, by = e.y, bid = e.bossId || "greenwood";
+        if (bid === "prism_caverns") {
+          // 4-way rotating crystal laser cross!
+          for (let k = 0; k < 4; k++) {
+            const ang = (k * Math.PI) / 2 + time;
+            const lx = bx + Math.cos(ang) * 340;
+            const ly = by + Math.sin(ang) * 340;
+            telegraphs.push({
+              kind: "line", x1: bx, y1: by, x2: lx, y2: ly, width: 22, life: 0.65, maxLife: 0.65,
+              onFire: () => {
+                effects.push({ type: "beam", x1: bx, y1: by, x2: lx, y2: ly, width: 18, color: "#c582ff", life: 0.35, maxLife: 0.35 });
+                if (pointToSegmentDist(player.x, player.y, bx, by, lx, ly) <= 18 + player.r) damagePlayer(Math.round(e.dmg * 1.15));
+              }
+            });
+          }
+        } else if (bid === "cinder_mines") {
+          // 3 falling molten meteor telegraph circles near player!
+          for (let k = 0; k < 3; k++) {
+            const mx = clamp(player.x + (Math.random() - 0.5) * 180, 90, WORLD.width - 90);
+            const my = clamp(player.y + (Math.random() - 0.5) * 140, 120, WORLD.height - 60);
+            telegraphs.push({
+              kind: "circle", x: mx, y: my, r: 76, life: 0.78, maxLife: 0.78,
+              onFire: () => {
+                effects.push({ type: "meteor", x: mx, y: my, r: 76, color: "#ff6629", life: 0.45, maxLife: 0.45 });
+                AudioSFX.castAsh();
+                if (dist(mx, my, player.x, player.y) < 76 + player.r) damagePlayer(Math.round(e.dmg * 1.2));
+              }
+            });
+          }
+        } else if (bid === "skyfall_ruins") {
+          // 8-direction lightning bolt nova!
+          for (let k = 0; k < 8; k++) {
+            const ang = (k / 8) * Math.PI * 2 + time * 0.4;
+            projectiles.push({
+              fromPlayer: false, x: bx, y: by,
+              vx: Math.cos(ang) * 290, vy: Math.sin(ang) * 290,
+              r: 9, dmg: Math.round(e.dmg * 0.9), color: "#7be8ff", life: 2.6
+            });
+          }
+          AudioSFX.castSun();
+        } else if (bid === "royal_citadel") {
+          // Rapid eclipse barrage + shockwave slam!
+          for (let k = 0; k < 10; k++) {
+            const ang = (k / 10) * Math.PI * 2 + time;
+            projectiles.push({
+              fromPlayer: false, x: bx, y: by,
+              vx: Math.cos(ang) * 260, vy: Math.sin(ang) * 260,
+              r: 9, dmg: Math.round(e.dmg * 0.85), color: "#ffd24d", life: 2.8
+            });
+          }
+          telegraphs.push({
+            kind: "circle", x: bx, y: by, r: 155, life: 0.72, maxLife: 0.72,
+            onFire: () => {
+              effects.push({ type: "ring", x: bx, y: by, r: 155, color: "#ffd24d", life: 0.45, maxLife: 0.45 });
+              AudioSFX.castAsh();
+              if (dist(bx, by, player.x, player.y) < 155 + player.r) damagePlayer(Math.round(e.dmg * 1.3));
+            }
+          });
+        } else {
+          // Greenwood / Emberwood: telegraphed shockwave ring!
+          telegraphs.push({
+            kind: "circle", x: bx, y: by, r: 140, life: 0.7, maxLife: 0.7,
+            onFire: () => {
+              effects.push({ type: "ring", x: bx, y: by, r: 140, color: e.color, life: 0.45, maxLife: 0.45 });
+              AudioSFX.castAsh();
+              if (dist(bx, by, player.x, player.y) < 140 + player.r) damagePlayer(Math.round(e.dmg * 1.25));
+            }
+          });
+        }
       }
     });
 
@@ -2213,8 +2544,13 @@
 
     if (villageState) {
       WorldArt.drawGround(ctx, WORLD, camX, camY, vw, vh, sc, time);
+    } else if (inVault) {
+      WorldArt.drawDungeonArena(ctx, WORLD, getActiveExp(), faction.id, time);
+      vaultChests.forEach((vc) => WorldArt.drawVaultChest(ctx, vc, time, nearVaultChest === vc));
+      WorldArt.drawWarGate(ctx, { x: WORLD.width - 140, y: WORLD.height / 2 }, faction, time, false);
     } else {
       WorldArt.drawDungeonArena(ctx, WORLD, getActiveExp(), faction.id, time);
+      telegraphs.forEach((tg) => WorldArt.drawTelegraph(ctx, tg));
       spikeTraps.forEach((tr) => WorldArt.drawSpikeTrap(ctx, tr, time));
       crates.forEach((c) => WorldArt.drawCrate(ctx, c));
     }
@@ -2255,6 +2591,14 @@
         sortY: villageState.chest.y + 12,
         draw: () => WorldArt.drawChest(ctx, villageState.chest, time, nearChest)
       });
+      if (villageState.dailyChest) {
+        drawables.push({
+          sortY: villageState.dailyChest.y + 12,
+          draw: () => WorldArt.drawVaultChest(ctx, {
+            ...villageState.dailyChest, rarity: "epic", label: "Daily Chest"
+          }, time, nearDailyChest)
+        });
+      }
       drawables.push({
         sortY: villageState.portal.y + 24,
         draw: () => WorldArt.drawWarGate(ctx, villageState.portal, faction, time, nearPortal)
@@ -2334,6 +2678,27 @@
           ctx.restore();
         }
       });
+    }
+
+    // Remote PeerJS Online Co-Op Partner
+    if (typeof RiftNet !== "undefined" && RiftNet.isConnected()) {
+      const rem = RiftNet.getRemote();
+      if (rem) {
+        drawables.push({
+          sortY: rem.y + 19,
+          draw: () => {
+            CartoonSprites.drawHero(ctx, rem, faction, time + 0.4, !!rem.isMoving);
+            ctx.save();
+            ctx.font = "bold 10px 'Segoe UI', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "rgba(12, 16, 26, 0.8)";
+            ctx.fillRect(rem.x - 20, rem.y - 52, 40, 14);
+            ctx.fillStyle = "#ffe270";
+            ctx.fillText("CO-OP", rem.x, rem.y - 41);
+            ctx.restore();
+          }
+        });
+      }
     }
 
     drawables.sort((a, b) => a.sortY - b.sortY);
@@ -2686,20 +3051,72 @@
   const soonMsg = () => {
     AudioSFX.click();
     const note = document.getElementById("lobbyNote");
-    if (note) note.textContent = "Online PeerJS co-op is coming soon! Try Play with AI Bot or Shared keyboard right now.";
-    toast("Online PeerJS rooms coming soon — try AI Bot or Shared Keyboard!");
+    if (note) note.textContent = "Matching online players uses PeerJS rooms — click Host online or Join by code!";
   };
-  addClick("btnLobbyHost", soonMsg);
-  addClick("btnLobbyJoin", soonMsg);
+  if (typeof RiftNet !== "undefined") {
+    RiftNet.init({
+      onStatus: (txt) => {
+        const note = document.getElementById("lobbyNote");
+        if (note) note.textContent = txt;
+      }
+    });
+  }
+  addClick("btnLobbyHost", () => { if (typeof RiftNet !== "undefined") RiftNet.hostRoom(); });
+  addClick("btnLobbyJoin", () => {
+    const row = document.getElementById("lobbyJoinRow");
+    if (row && row.classList) row.classList.toggle("hidden");
+  });
+  addClick("btnLobbyJoinGo", () => {
+    const inp = document.getElementById("lobbyCodeInput");
+    if (typeof RiftNet !== "undefined" && inp) RiftNet.joinRoom(inp.value);
+  });
   addClick("btnLobbyQueue", soonMsg);
+
+  // Inventory / Achievements / Leaderboard modals
+  const applyGearHp = () => {
+    const gb = typeof GameSystems !== "undefined" ? GameSystems.getGearBonus() : { hp: 0 };
+    const base = 130 + (player.level - 1) * 26 + (player.armorTier === 1 ? 35 : player.armorTier === 2 ? 90 : player.armorTier >= 3 ? 175 : 0) + (player.buff && player.buff.id === "vigor" ? 25 : 0);
+    player.maxHp = base + (gb.hp || 0);
+    player.hp = Math.min(player.maxHp, player.hp);
+    updateHUD();
+  };
+  addClick("btnOpenBag", () => {
+    if (typeof GameSystems === "undefined") return;
+    mode = "paused";
+    GameSystems.renderBag((it) => { applyGearHp(); toast(`Equipped ${it.icon} ${it.name}!`); });
+    document.getElementById("bagOverlay").classList.add("active");
+  });
+  addClick("btnCloseBag", () => { document.getElementById("bagOverlay").classList.remove("active"); closeModals(); });
+  addClick("btnOpenAch", () => {
+    if (typeof GameSystems === "undefined") return;
+    mode = "paused";
+    GameSystems.renderAch();
+    document.getElementById("achOverlay").classList.add("active");
+  });
+  addClick("btnCloseAch", () => { document.getElementById("achOverlay").classList.remove("active"); closeModals(); });
+  addClick("btnOpenLeader", () => {
+    if (typeof GameSystems === "undefined") return;
+    mode = "paused";
+    GameSystems.renderLeaderboard();
+    document.getElementById("leaderOverlay").classList.add("active");
+  });
+  addClick("btnCloseLeader", () => { document.getElementById("leaderOverlay").classList.remove("active"); closeModals(); });
 
   // Expeditions modal & Return to Village wiring
   addClick("btnCloseExp", closeModals);
   addClick("btnStartExpedition", () => {
     closeModals();
     AudioSFX.horn();
-    loadStage(1);
-    toast("Wave 1: Clear all enemies to unlock the 2D Parkour run!");
+    runStartMs = Date.now();
+    if (expTab === "raids") {
+      isRaidMode = true;
+      raidBossIdx = 0;
+      loadStage(3);
+    } else {
+      isRaidMode = false;
+      loadStage(1);
+      toast("Wave 1: Clear all enemies to unlock the 2D Parkour run!");
+    }
   });
   addClick("btnReturnVillage", returnToVillage);
   addClick("btnAdminSkip", () => {
@@ -2733,9 +3150,9 @@
   document.querySelectorAll(".exp-tab").forEach((t) => {
     t.addEventListener("click", () => {
       AudioSFX.click();
-      if (t.dataset.exptab === "raids") {
-        toast("Rift raids unlock after clearing Story Expeditions!");
-      }
+      expTab = t.dataset.exptab === "raids" ? "raids" : "story";
+      document.querySelectorAll(".exp-tab").forEach((b) => b.classList.toggle("accent", b === t));
+      renderExpeditions();
     });
   });
 
@@ -2842,7 +3259,37 @@
     }
     if (mode !== "play" || !faction) return;
     if (k === "f") {
-      if (nearChest && villageState && !villageState.chest.opened) {
+      if (nearVaultChest && inVault) {
+        nearVaultChest.opened = true;
+        AudioSFX.coin();
+        if (nearVaultChest.rarity === "common") {
+          player.gold += 80;
+          toast("Vault Chest: +80g!");
+        } else if (typeof GameSystems !== "undefined") {
+          const drop = GameSystems.rollLoot(nearVaultChest.rarity);
+          if (drop) {
+            GameSystems.addItem(drop);
+            GameSystems.unlockAch("loot_hunter", toast, (rg) => { player.gold += rg; });
+            toast(`Vault Loot: ${drop.icon} ${drop.name} (${drop.rarity}) — Press I to equip!`);
+          }
+        }
+        updateHUD();
+      } else if (nearDailyChest && villageState && !villageState.dailyChest.opened) {
+        villageState.dailyChest.opened = true;
+        player.gold += 100;
+        AudioSFX.levelUp();
+        if (typeof GameSystems !== "undefined") {
+          GameSystems.markDailyClaimed();
+          GameSystems.unlockAch("daily_claim", toast, (rg) => { player.gold += rg; });
+          const drop = GameSystems.rollLoot("rare");
+          if (drop) {
+            GameSystems.addItem(drop);
+            toast(`Daily Chest: +100g & ${drop.icon} ${drop.name} (${drop.rarity})!`);
+          } else toast("Daily Chest: +100g!");
+        }
+        updateHUD();
+        saveGame(false);
+      } else if (nearChest && villageState && !villageState.chest.opened) {
         villageState.chest.opened = true;
         player.gold += 50;
         AudioSFX.coin();
@@ -2873,6 +3320,22 @@
       } else {
         toast(`Walk to ${faction.trainer.name} or a village NPC to interact!`);
       }
+    } else if (k === "shift") {
+      if (dodgeCd <= 0) {
+        dodgeCd = 2.0;
+        dodgeTimer = 0.28;
+        player.invuln = 0.34;
+        const dx = (keys["d"] || keys["arrowright"] ? 1 : 0) - (keys["a"] || keys["arrowleft"] ? 1 : 0);
+        const dy = (keys["s"] || keys["arrowdown"] ? 1 : 0) - (keys["w"] || keys["arrowup"] ? 1 : 0);
+        const ang = (dx !== 0 || dy !== 0) ? Math.atan2(dy, dx) : player.angle;
+        dodgeVx = Math.cos(ang) * 540;
+        dodgeVy = Math.sin(ang) * 540;
+        AudioSFX.swing();
+        spawnParticles(player.x, player.y + 12, "#fff2c9", 8, 120, 0.3);
+      }
+    } else if (k === "i") {
+      const b = document.getElementById("btnOpenBag");
+      if (b) b.click();
     } else if (k === "h") {
       usePotion();
     } else if (k === "k") {

@@ -1593,11 +1593,90 @@ const WorldArt = (() => {
     ctx.restore();
   }
 
+  // Glowing Red/Amber Enemy Telegraph Warning (line or circle before hit!)
+  function drawTelegraph(ctx, tg) {
+    const pct = Math.max(0, Math.min(1, 1 - tg.life / tg.maxLife));
+    ctx.save();
+    if (tg.kind === "line") {
+      ctx.strokeStyle = `rgba(255, 70, 60, ${0.28 + pct * 0.42})`;
+      ctx.lineWidth = (tg.width || 28);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(tg.x1, tg.y1);
+      ctx.lineTo(tg.x2, tg.y2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 220, 160, ${0.4 + pct * 0.5})`;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = `rgba(255, 65, 55, ${0.14 + pct * 0.25})`;
+      ctx.beginPath();
+      ctx.arc(tg.x, tg.y, tg.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 110, 85, ${0.5 + pct * 0.45})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      // Filling inner countdown ring
+      ctx.strokeStyle = "rgba(255, 230, 160, 0.85)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(tg.x, tg.y, tg.r * pct, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Shimmering Post-Boss Treasure Vault Chest
+  function drawVaultChest(ctx, ch, time, isNear) {
+    const tierCol = ch.rarity === "epic" ? "#c97aff" : ch.rarity === "rare" ? "#5ecff2" : "#ffd24d";
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.38)";
+    ctx.beginPath();
+    ctx.ellipse(ch.x, ch.y + 15, 28, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!ch.opened) {
+      ctx.fillStyle = tierCol;
+      ctx.globalAlpha = 0.22 + Math.sin(time * 5 + ch.x) * 0.08;
+      ctx.beginPath();
+      ctx.arc(ch.x, ch.y, 40, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      roundRectPath(ctx, ch.x - 22, ch.y - 7, 44, 21, 5);
+      fillStroke(ctx, ch.rarity === "epic" ? "#51286e" : ch.rarity === "rare" ? "#1d4f6e" : "#8f5422", INK, 2.5);
+      ctx.beginPath();
+      ctx.moveTo(ch.x - 23, ch.y - 6);
+      ctx.quadraticCurveTo(ch.x - 23, ch.y - 22, ch.x, ch.y - 22);
+      ctx.quadraticCurveTo(ch.x + 23, ch.y - 22, ch.x + 23, ch.y - 6);
+      ctx.closePath();
+      fillStroke(ctx, ch.rarity === "epic" ? "#6d3494" : ch.rarity === "rare" ? "#267099" : "#b06a2c", INK, 2.5);
+      ctx.fillStyle = tierCol;
+      ctx.fillRect(ch.x - 14, ch.y - 20, 4.5, 32);
+      ctx.fillRect(ch.x + 9.5, ch.y - 20, 4.5, 32);
+      roundRectPath(ctx, ch.x - 5.5, ch.y - 10, 11, 11, 2.5);
+      fillStroke(ctx, tierCol, INK, 1.8);
+      ctx.font = "bold 11.5px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = isNear ? "#ffffff" : tierCol;
+      ctx.fillText(isNear ? `Press F (${ch.label})` : ch.label, ch.x, ch.y - 29);
+    } else {
+      roundRectPath(ctx, ch.x - 22, ch.y - 6, 44, 20, 4);
+      fillStroke(ctx, "#523522", INK, 2.2);
+      ctx.font = "bold 10.5px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#b7b0a0";
+      ctx.fillText("Looted", ch.x, ch.y - 18);
+    }
+    ctx.restore();
+  }
+
   return {
     drawStorySlide,
     buildStageProps,
     drawGround,
     drawDungeonArena,
+    drawTelegraph,
+    drawVaultChest,
     drawSpikeTrap,
     drawCrate,
     drawProps,

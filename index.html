@@ -147,6 +147,9 @@
         <div class="quest-actions">
           <button id="btnOpenTrainer" class="mini-btn trainer-btn hidden">📖 Train Abilities (F)</button>
           <button id="btnOpenSpellbook" class="mini-btn">Spellbook (K)</button>
+          <button id="btnOpenBag" class="mini-btn">🎒 Bag (I)</button>
+          <button id="btnOpenAch" class="mini-btn">🏆 Trophies</button>
+          <button id="btnOpenLeader" class="mini-btn">📊 Ranks</button>
           <button id="btnOpenCommentsHud" class="mini-btn">💬 Comments</button>
           <button id="btnAdminSkip" class="mini-btn admin-skip-btn hidden">⚡ Skip (Admin)</button>
         </div>
@@ -387,6 +390,10 @@
             <button id="btnLobbyHost" class="pause-btn">Host online</button>
             <button id="btnLobbyJoin" class="pause-btn">Join by code</button>
           </div>
+          <div id="lobbyJoinRow" class="hidden" style="display:flex;gap:8px;">
+            <input id="lobbyCodeInput" class="comment-name-input" style="flex:1;max-width:none;" placeholder="Enter room code (e.g. RW-4821)" />
+            <button id="btnLobbyJoinGo" class="pause-btn accent">Connect</button>
+          </div>
           <div class="pause-grid">
             <button id="btnLobbyShared" class="pause-btn">Shared keyboard</button>
             <button id="btnLobbySolo" class="pause-btn accent">Play solo</button>
@@ -401,6 +408,40 @@
             Online PeerJS rooms coming soon. Local Solo, Bot &amp; Shared keyboard work right away.
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- INVENTORY / LOOT BAG MODAL (I) -->
+    <div id="bagOverlay" class="overlay">
+      <div class="pause-panel comments-panel">
+        <div class="pause-header">
+          <div class="pause-brand"><span class="pause-diamond">🎒</span><span>Equipment &amp; Loot</span></div>
+          <button id="btnCloseBag" class="pause-close">✕</button>
+        </div>
+        <div id="bagEquipped" class="bag-equipped"></div>
+        <div id="bagList" class="comment-list"></div>
+      </div>
+    </div>
+
+    <!-- ACHIEVEMENTS / TROPHY MODAL -->
+    <div id="achOverlay" class="overlay">
+      <div class="pause-panel comments-panel">
+        <div class="pause-header">
+          <div class="pause-brand"><span class="pause-diamond">🏆</span><span>Trophies &amp; Achievements</span></div>
+          <button id="btnCloseAch" class="pause-close">✕</button>
+        </div>
+        <div id="achList" class="comment-list"></div>
+      </div>
+    </div>
+
+    <!-- LEADERBOARD MODAL -->
+    <div id="leaderOverlay" class="overlay">
+      <div class="pause-panel comments-panel">
+        <div class="pause-header">
+          <div class="pause-brand"><span class="pause-diamond">📊</span><span>Hall of Champions</span></div>
+          <button id="btnCloseLeader" class="pause-close">✕</button>
+        </div>
+        <div id="leaderList" class="comment-list"></div>
       </div>
     </div>
 
@@ -477,6 +518,8 @@
   <script src="js/cutscene.js"></script>
   <script src="js/comments.js"></script>
   <script src="js/parkour.js"></script>
+  <script src="js/network.js"></script>
+  <script src="js/systems.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

@@ -965,11 +965,13 @@ const CartoonSprites = (() => {
     const x = e.x;
     const y = e.y;
     const facing = player.x >= x ? 1 : -1;
-    const isHeavy = e.r >= 19 || (e.name && /brute|knight|guard/i.test(e.name));
-    const sc = isHeavy ? 1.08 : 0.94;
-    const stride = time * 10 + (x * 0.05);
-    const bob = Math.abs(Math.sin(stride)) * 2.2;
+    const ab = e.ability || "dash";
     const flash = e.hitFlash > 0;
+    const sc = ab === "slam" ? 1.18 : ab === "rapid" ? 0.90 : ab === "healer" ? 0.98 : 1.0;
+    const stride = time * (ab === "rapid" ? 14 : 9.5) + (x * 0.05);
+    const bob = ab === "ranged" || ab === "healer"
+      ? Math.sin(time * 4.5 + x) * 3.5
+      : Math.abs(Math.sin(stride)) * 2.4;
 
     drawShadow(ctx, x, y + 17 * sc, 16 * sc, 6.8 * sc, 0.36);
 
@@ -977,100 +979,199 @@ const CartoonSprites = (() => {
     ctx.translate(x, y - bob);
     ctx.scale(sc, sc);
 
-    drawBoots(ctx, 17, 5.5, stride, "#2e1f1c", "#3d2e2b", 0.92);
+    if (ab === "healer" || ab === "ranged") {
+      // Hovering robe skirt instead of boots for mystic silhouettes
+      ctx.beginPath();
+      ctx.moveTo(-10, -8);
+      ctx.lineTo(10, -8);
+      ctx.lineTo(14, 15);
+      ctx.quadraticCurveTo(0, 19, -14, 15);
+      ctx.closePath();
+      fillStroke(ctx, flash ? "#fff" : ab === "healer" ? "#452459" : "#24476e", INK, 2.2);
+    } else {
+      drawBoots(ctx, 17, 5.5, stride, "#2e1f1c", "#3d2e2b", 0.92);
+    }
 
     ctx.save();
     ctx.scale(facing, 1);
 
-    // Torso armor
-    roundRectPath(ctx, -11, -8.5, 22, 19, 5.5);
-    fillStroke(
-      ctx,
-      flash ? "#ffffff" : enemyIsAsh ? (isHeavy ? "#4a2420" : "#782b22") : (isHeavy ? "#d8dfed" : "#c79a3b"),
-      INK,
-      2.2
-    );
-
-    // Belt & chest strap
-    ctx.fillStyle = flash ? "#fff" : enemyIsAsh ? "#ff6833" : "#2f538f";
-    ctx.fillRect(-8, -3, 16, 4);
-
-    if (isHeavy) {
-      // Heavy pauldrons
-      for (const sx of [-11.5, 11.5]) {
+    if (ab === "rapid") {
+      // Flowing assassin scarf
+      const sw = Math.sin(time * 11 + y) * 4;
+      ctx.beginPath();
+      ctx.moveTo(-6, -12);
+      ctx.lineTo(-22, -6 + sw);
+      ctx.lineTo(-19, 2 + sw);
+      ctx.lineTo(-4, -5);
+      ctx.closePath();
+      fillStroke(ctx, flash ? "#fff" : "#279973", INK, 1.9);
+    } else if (ab === "healer") {
+      // Dark bat/arcane wings on Warlock Healer
+      const fl = Math.sin(time * 7 + x) * 5;
+      for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.arc(sx, -5.5, 5.8, Math.PI * 0.8, Math.PI * 2.2);
-        fillStroke(ctx, flash ? "#fff" : enemyIsAsh ? "#2e2224" : "#f2c14e", INK, 2.0);
+        ctx.moveTo(side * 6, -6);
+        ctx.lineTo(side * 22, -16 + fl);
+        ctx.lineTo(side * 16, 4 + fl * 0.4);
+        ctx.closePath();
+        fillStroke(ctx, flash ? "#fff" : "#6c3694", INK, 1.8);
       }
     }
 
-    // Head & Helmet
-    if (enemyIsAsh) {
-      // Fierce Ashbound raider / brute horned helm
+    // Archetype Torso
+    const bodyCol = flash ? "#fff"
+      : ab === "slam"   ? "#5c332b"
+      : ab === "dash"   ? (enemyIsAsh ? "#8a2920" : "#c79a3b")
+      : ab === "ranged" ? "#2e5d96"
+      : ab === "archer" ? "#3b6e3f"
+      : ab === "healer" ? "#5e2d7a"
+      : "#2f404a"; // rapid assassin
+    roundRectPath(ctx, -11, -8.5, 22, 19, 5.5);
+    fillStroke(ctx, bodyCol, INK, 2.2);
+
+    // Belt / chest insignia
+    ctx.fillStyle = flash ? "#fff"
+      : ab === "ranged" ? "#7be8ff"
+      : ab === "healer" ? "#e09eff"
+      : ab === "archer" ? "#ffe26a"
+      : ab === "rapid"  ? "#4ef2a8"
+      : "#ff884d";
+    ctx.fillRect(-8, -3, 16, 4);
+
+    if (ab === "slam") {
+      // Massive spiked Brute shoulder plates
+      for (const sx of [-13.5, 13.5]) {
+        ctx.beginPath();
+        ctx.arc(sx, -6, 7.2, Math.PI * 0.75, Math.PI * 2.25);
+        fillStroke(ctx, flash ? "#fff" : "#2f2222", INK, 2.2);
+      }
+    }
+
+    // Archetype Head & Distinct Headgear!
+    if (ab === "ranged") {
+      // Pointed glowing Wizard Hat + floating magic orb!
+      ctx.beginPath();
+      ctx.arc(0.5, -17, 9.6, 0, Math.PI * 2);
+      fillStroke(ctx, flash ? "#fff" : "#1c1a2e", INK, 2.1);
+      drawEyes(ctx, 2.2, -16.8, time, x, "glowing", "#6ee7ff");
+      ctx.beginPath();
+      ctx.ellipse(0, -24, 15, 4, 0, 0, Math.PI * 2);
+      fillStroke(ctx, "#224675", INK, 2.0);
+      ctx.beginPath();
+      ctx.moveTo(-9, -24);
+      ctx.lineTo(2, -41);
+      ctx.lineTo(9, -24);
+      ctx.closePath();
+      fillStroke(ctx, "#2e5d96", INK, 2.0);
+    } else if (ab === "healer") {
+      // Horned Crowned Warlock Hood
       ctx.beginPath();
       ctx.arc(0.5, -17, 9.8, 0, Math.PI * 2);
-      fillStroke(ctx, flash ? "#fff" : "#3b282a", INK, 2.1);
-      drawEyes(ctx, 2.2, -16.8, time, x, "glowing", "#ff6a28");
-      // Jagged side horns
+      fillStroke(ctx, flash ? "#fff" : "#21102b", INK, 2.1);
+      drawEyes(ctx, 2.2, -16.8, time, x, "glowing", "#e88aff");
+      ctx.beginPath();
+      ctx.moveTo(-9, -23); ctx.lineTo(-5, -34); ctx.lineTo(0, -27); ctx.lineTo(5, -34); ctx.lineTo(9, -23);
+      ctx.closePath();
+      fillStroke(ctx, "#f0c850", INK, 1.9);
+    } else if (ab === "archer") {
+      // Ranger Hood + Feathered Cap
+      ctx.beginPath();
+      ctx.arc(0.5, -17, 9.6, 0, Math.PI * 2);
+      fillStroke(ctx, flash ? "#fff" : "#ecccb0", INK, 2.1);
+      drawEyes(ctx, 2.2, -16.8, time, x, "fierce");
+      ctx.beginPath();
+      ctx.moveTo(-11, -15);
+      ctx.quadraticCurveTo(-8, -30, 6, -26);
+      ctx.lineTo(10, -19);
+      ctx.closePath();
+      fillStroke(ctx, "#2d5930", INK, 2.0);
+      ctx.beginPath();
+      ctx.moveTo(-3, -25); ctx.quadraticCurveTo(-13, -34, -15, -26);
+      fillStroke(ctx, "#ffe066", INK, 1.5);
+    } else if (ab === "rapid") {
+      // Sleek masked Ninja / Skirmisher
+      ctx.beginPath();
+      ctx.arc(0.5, -17, 9.4, 0, Math.PI * 2);
+      fillStroke(ctx, flash ? "#fff" : "#222e36", INK, 2.1);
+      drawEyes(ctx, 2.2, -16.8, time, x, "glowing", "#4ef2a8");
+      ctx.fillStyle = "#279973";
+      ctx.fillRect(-9.2, -21, 18.8, 3.2);
+    } else if (ab === "slam") {
+      // Iron Juggernaut Bucket Helm with glowing slit visor
+      roundRectPath(ctx, -10.5, -27, 21, 18, 4);
+      fillStroke(ctx, flash ? "#fff" : "#3a3030", INK, 2.3);
+      ctx.fillStyle = "#140d0f";
+      ctx.fillRect(-6, -20, 14, 5);
+      drawEyes(ctx, 1.8, -17.5, time, x, "glowing", "#ff6229");
+    } else {
+      // Charger Spiked Bull-Helm Knight
+      ctx.beginPath();
+      ctx.arc(0.5, -17, 9.8, 0, Math.PI * 2);
+      fillStroke(ctx, flash ? "#fff" : enemyIsAsh ? "#3b282a" : "#f0c24d", INK, 2.1);
+      drawEyes(ctx, 2.2, -16.8, time, x, "glowing", enemyIsAsh ? "#ff6a28" : "#fff5a8");
       for (const s of [-1, 1]) {
         ctx.beginPath();
         ctx.moveTo(s * 6, -23);
-        ctx.lineTo(s * 13, -30);
+        ctx.quadraticCurveTo(s * 16, -28, s * 13, -34);
         ctx.lineTo(s * 2, -25);
         ctx.closePath();
-        fillStroke(ctx, "#cfc2b2", INK, 1.8);
+        fillStroke(ctx, "#e8dec8", INK, 1.8);
       }
-    } else {
-      // Fierce Sunforged rival scout / knight
-      ctx.beginPath();
-      ctx.arc(0.5, -17, 9.8, 0, Math.PI * 2);
-      fillStroke(ctx, flash ? "#fff" : "#edd1b4", INK, 2.1);
-      drawEyes(ctx, 2.2, -16.8, time, x, "fierce");
-      // Golden steel helm cap
-      ctx.beginPath();
-      ctx.arc(0, -19.2, 10.3, Math.PI * 0.95, Math.PI * 2.08);
-      fillStroke(ctx, flash ? "#fff" : "#f0c24d", INK, 2.0);
     }
 
-    // Enemy Weapon lunging forward
+    // Distinct Archetype Weapon!
     const lunge = Math.sin(time * 7 + y * 0.05) * 0.16;
     ctx.save();
     ctx.translate(10, 0);
-    ctx.rotate(0.25 + lunge);
-    if (enemyIsAsh) {
-      // Jagged obsidian scimitar / cleaver
+    ctx.rotate(0.2 + lunge);
+    if (ab === "ranged" || ab === "healer") {
+      // Arcane Staff with glowing orb
+      roundRectPath(ctx, -1.5, -18, 3, 28, 1.5);
+      fillStroke(ctx, "#6e4726", INK, 1.7);
+      ctx.fillStyle = ab === "healer" ? "#e88aff" : "#7be8ff";
       ctx.beginPath();
-      ctx.moveTo(0, -2);
-      ctx.lineTo(17, -5);
-      ctx.lineTo(22, 0);
-      ctx.lineTo(15, 3);
-      ctx.lineTo(0, 2);
-      ctx.closePath();
-      fillStroke(ctx, flash ? "#fff" : "#4a3d40", INK, 1.9);
-      ctx.strokeStyle = "#ff7738";
+      ctx.arc(0, -21, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = INK;
       ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(4, -3); ctx.lineTo(19, -1);
       ctx.stroke();
-    } else {
-      // Rival Sunforged spear / broadsword
+    } else if (ab === "archer") {
+      // Curved wooden Bow
+      ctx.strokeStyle = "#8a5628";
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.moveTo(0, -2.5);
-      ctx.lineTo(19, -2);
-      ctx.lineTo(24, 0);
-      ctx.lineTo(19, 2);
-      ctx.lineTo(0, 2.5);
+      ctx.arc(-2, 0, 12, -1.15, 1.15);
+      ctx.stroke();
+      ctx.strokeStyle = "#fff5d6";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(3, -10.5); ctx.lineTo(3, 10.5);
+      ctx.stroke();
+    } else if (ab === "slam") {
+      // Massive Warhammer
+      roundRectPath(ctx, -2, -18, 4, 28, 1.5);
+      fillStroke(ctx, "#5c361e", INK, 1.9);
+      roundRectPath(ctx, -9, -24, 18, 11, 2.5);
+      fillStroke(ctx, "#787f8a", INK, 2.1);
+    } else if (ab === "rapid") {
+      // Curved Twin Dagger
+      ctx.beginPath();
+      ctx.moveTo(0, -2); ctx.lineTo(14, -4); ctx.lineTo(18, 0); ctx.lineTo(0, 2);
       ctx.closePath();
-      fillStroke(ctx, "#f7f3e6", INK, 1.9);
-      roundRectPath(ctx, -1, -5.5, 3.2, 11, 1.5);
-      fillStroke(ctx, "#e8b93f", INK, 1.6);
+      fillStroke(ctx, "#9cf5c8", INK, 1.8);
+    } else {
+      // Heavy Charger Lance
+      ctx.beginPath();
+      ctx.moveTo(-2, -3.5); ctx.lineTo(25, 0); ctx.lineTo(-2, 3.5);
+      ctx.closePath();
+      fillStroke(ctx, flash ? "#fff" : "#f0e6d2", INK, 1.9);
     }
     ctx.restore();
 
     ctx.restore();
     ctx.restore();
 
-    // Crisp cartoon mini HP bar above enemy head
+    // Crisp cartoon mini HP bar above enemy head (NO nametag!)
     const bw = 38;
     const by = y - 36 * sc;
     ctx.save();
@@ -1079,7 +1180,7 @@ const CartoonSprites = (() => {
     const pct = Math.max(0, Math.min(1, e.hp / e.maxHp));
     if (pct > 0) {
       roundRectPath(ctx, x - bw / 2, by, bw * pct, 5, 2.5);
-      ctx.fillStyle = "#e84848";
+      ctx.fillStyle = ab === "healer" ? "#c56eff" : "#e84848";
       ctx.fill();
     }
     ctx.restore();
@@ -1094,10 +1195,12 @@ const CartoonSprites = (() => {
     const bob = Math.abs(Math.sin(stride)) * 3;
     const flash = e.hitFlash > 0;
 
-    // Menacing boss aura ring on ground
+    // Menacing boss aura ring on ground (colored to match each unique Guardian!)
+    const auraCol = e.color || (bossIsAsh ? "#ff5c2b" : "#ffd65c");
     ctx.save();
-    ctx.strokeStyle = bossIsAsh ? "rgba(255, 92, 43, 0.5)" : "rgba(255, 214, 92, 0.5)";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = auraCol;
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.ellipse(x, y + 26, 36 + Math.sin(time * 4) * 3, 15, 0, 0, Math.PI * 2);
     ctx.stroke();

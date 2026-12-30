@@ -1,0 +1,8 @@
+name = "rift-warriors"
+compatibility_date = "2026-12-17"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rift-warriors-db"
+database_id = "56e9b8d2-142e-45c3-ba6d-6dfa381690bc"

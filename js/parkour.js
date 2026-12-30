@@ -1,29 +1,30 @@
-// Rift Warriors — Pure 2D Side-Scrolling Parkour Engine (Canopy Run & Rootbound Trial)
-// Stone brick platforms, lush grass tops, sharp spikes, bouncy slime block enemies, flag goal & progress bar
+// Rift Warriors — Pure 2D Side-Scrolling Parkour Engine
+// 5 dungeon themes, stone brick platforms, moving ledges, spring bounce pads, floating coins, spikes & slime stomp
 
 const Parkour = (() => {
   const INK = "#1b1210";
   const GRAVITY = 1580;
   const JUMP_VEL = -610;
-  const BOUNCE_VEL = -710;
+  const BOUNCE_VEL = -720;
+  const SPRING_VEL = -860;
   const MOVE_SPEED = 295;
 
-  const bgGreen = new Image();
-  bgGreen.src = "assets/story_sun_5.jpg";
-  const bgEmber = new Image();
-  bgEmber.src = "assets/story_ash_5.jpg";
-
   let active = false;
-  let courseIdx = 0; // 0 = Run 1 (Canopy Run), 1 = Run 2 (Rootbound Trial)
+  let courseIdx = 0; // 0 = Run 1, 1 = Run 2
   let factionId = "sunforged";
+  let theme = null;
   let onComplete = null;
   let onFail = null;
+  let onCoin = null;
+  let onSlimeStomp = null;
 
-  let p = null; // hero physics state
+  let p = null;
   let camX = 0;
   let platforms = [];
   let spikes = [];
   let slimes = [];
+  let coins = [];
+  let springs = [];
   let goalX = 1800;
   let goalY = 380;
   let particles = [];
@@ -32,49 +33,74 @@ const Parkour = (() => {
   function buildCourse(idx, vw, vh) {
     const baseY = Math.round(Math.min(540, Math.max(360, vh * 0.68)));
     if (idx === 0) {
-      // Run 1: Canopy Run (friendly intro jumps + bouncy slime blocks + spikes)
+      // Run 1: Canopy / Entry Run
       platforms = [
-        { x: 0,    y: baseY,      w: 360, h: 240 },
-        { x: 455,  y: baseY - 25, w: 340, h: 72 },
-        { x: 890,  y: baseY - 5,  w: 290, h: 72 },
-        { x: 1275, y: baseY - 55, w: 320, h: 72 },
-        { x: 1690, y: baseY - 20, w: 360, h: 240 }
+        { x: 0,    y: baseY,      w: 360, h: 260 },
+        { x: 455,  y: baseY - 25, w: 320, h: 72 },
+        { x: 870,  y: baseY - 10, w: 220, h: 56, moveX: 70, moveSpd: 1.4, baseX: 870 },
+        { x: 1265, y: baseY - 60, w: 320, h: 72 },
+        { x: 1690, y: baseY - 20, w: 380, h: 260 }
       ];
       spikes = [
-        { x: 600,  y: baseY - 25, w: 48 },
-        { x: 1055, y: baseY - 5,  w: 48 }
+        { x: 590,  y: baseY - 25, w: 48 },
+        { x: 1410, y: baseY - 60, w: 48 }
       ];
       slimes = [
-        { x: 520,  y: baseY - 25, minX: 470, maxX: 575, vx: 60, alive: true, r: 16 },
-        { x: 960,  y: baseY - 5,  minX: 905, maxX: 1030, vx: -65, alive: true, r: 16 },
-        { x: 1410, y: baseY - 55, minX: 1295, maxX: 1565, vx: 78, alive: true, r: 16 }
+        { x: 520,  y: baseY - 25, minX: 470, maxX: 565, vx: 60, alive: true, r: 16 },
+        { x: 1345, y: baseY - 60, minX: 1285, maxX: 1390, vx: -68, alive: true, r: 16 },
+        { x: 1525, y: baseY - 60, minX: 1475, maxX: 1565, vx: 62, alive: true, r: 16 }
       ];
-      goalX = 1885;
+      springs = [
+        { x: 740, y: baseY - 25 }
+      ];
+      coins = [
+        { x: 410, y: baseY - 95, taken: false },
+        { x: 495, y: baseY - 82, taken: false },
+        { x: 615, y: baseY - 115, taken: false },
+        { x: 980, y: baseY - 80, taken: false },
+        { x: 1180, y: baseY - 140, taken: false },
+        { x: 1435, y: baseY - 150, taken: false },
+        { x: 1630, y: baseY - 110, taken: false }
+      ];
+      goalX = 1890;
       goalY = baseY - 20;
     } else {
-      // Run 2: Rootbound Trial (higher climbs, tighter gaps, more spikes & bouncy slimes!)
+      // Run 2: Harder Trial with moving ledges, springs & more slime stomps!
       platforms = [
-        { x: 0,    y: baseY,       w: 310, h: 260 },
+        { x: 0,    y: baseY,       w: 310, h: 280 },
         { x: 410,  y: baseY - 50,  w: 260, h: 66 },
-        { x: 775,  y: baseY - 95,  w: 300, h: 66 },
-        { x: 1185, y: baseY - 40,  w: 330, h: 66 },
-        { x: 1620, y: baseY - 105, w: 290, h: 66 },
-        { x: 2010, y: baseY - 45,  w: 360, h: 260 }
+        { x: 775,  y: baseY - 95,  w: 220, h: 56, moveX: 85, moveSpd: 1.7, baseX: 775 },
+        { x: 1175, y: baseY - 40,  w: 330, h: 66 },
+        { x: 1615, y: baseY - 115, w: 290, h: 66 },
+        { x: 2010, y: baseY - 45,  w: 380, h: 280 }
       ];
       spikes = [
         { x: 510,  y: baseY - 50,  w: 48 },
-        { x: 895,  y: baseY - 95,  w: 48 },
         { x: 1320, y: baseY - 40,  w: 64 },
-        { x: 1745, y: baseY - 105, w: 48 }
+        { x: 1745, y: baseY - 115, w: 48 }
       ];
       slimes = [
         { x: 445,  y: baseY - 50,  minX: 422, maxX: 492, vx: 55, alive: true, r: 16 },
-        { x: 825,  y: baseY - 95,  minX: 790, maxX: 878, vx: 65, alive: true, r: 16 },
-        { x: 1240, y: baseY - 40,  minX: 1200, maxX: 1300, vx: 72, alive: true, r: 16 },
+        { x: 1235, y: baseY - 40,  minX: 1195, maxX: 1300, vx: 72, alive: true, r: 16 },
         { x: 1415, y: baseY - 40,  minX: 1395, maxX: 1495, vx: -70, alive: true, r: 16 },
-        { x: 1675, y: baseY - 105, minX: 1635, maxX: 1725, vx: 75, alive: true, r: 16 }
+        { x: 1675, y: baseY - 115, minX: 1635, maxX: 1725, vx: 75, alive: true, r: 16 },
+        { x: 1840, y: baseY - 115, minX: 1805, maxX: 1885, vx: -65, alive: true, r: 16 }
       ];
-      goalX = 2205;
+      springs = [
+        { x: 635, y: baseY - 50 },
+        { x: 1480, y: baseY - 40 }
+      ];
+      coins = [
+        { x: 365, y: baseY - 110, taken: false },
+        { x: 535, y: baseY - 140, taken: false },
+        { x: 880, y: baseY - 160, taken: false },
+        { x: 1090, y: baseY - 125, taken: false },
+        { x: 1350, y: baseY - 135, taken: false },
+        { x: 1555, y: baseY - 210, taken: false },
+        { x: 1765, y: baseY - 205, taken: false },
+        { x: 1955, y: baseY - 130, taken: false }
+      ];
+      goalX = 2215;
       goalY = baseY - 45;
     }
 
@@ -93,20 +119,20 @@ const Parkour = (() => {
     particles = [];
   }
 
-  function start(idx, fId, vw, vh, cbComplete, cbFail) {
+  function start(idx, fId, vw, vh, cbComplete, cbFail, opts = {}) {
     courseIdx = idx;
     factionId = fId || "sunforged";
+    theme = opts.theme || null;
     onComplete = cbComplete;
     onFail = cbFail;
+    onCoin = opts.onCoin || null;
+    onSlimeStomp = opts.onSlimeStomp || null;
     buildCourse(idx, vw, vh);
     active = true;
     time = 0;
   }
 
-  function stop() {
-    active = false;
-  }
-
+  function stop() { active = false; }
   function isActive() { return active; }
 
   function spawnSplash(x, y, color, count = 14) {
@@ -129,14 +155,23 @@ const Parkour = (() => {
     if (!active || !p) return;
     time += dt;
 
-    // Horizontal input
+    // Update moving platforms first & record horizontal delta
+    for (const pl of platforms) {
+      if (pl.moveX) {
+        const prev = pl.x;
+        pl.x = pl.baseX + Math.sin(time * pl.moveSpd) * pl.moveX;
+        pl.dx = pl.x - prev;
+      } else {
+        pl.dx = 0;
+      }
+    }
+
     let mx = 0;
     if (keys["a"] || keys["arrowleft"] || keys["_pLeft"]) mx -= 1;
     if (keys["d"] || keys["arrowright"] || keys["_pRight"]) mx += 1;
     p.vx = mx * MOVE_SPEED;
     if (mx !== 0) p.facing = mx > 0 ? 1 : -1;
 
-    // Coyote time + Jump
     if (p.grounded) p.coyote = 0.12;
     else p.coyote = Math.max(0, p.coyote - dt);
 
@@ -146,17 +181,15 @@ const Parkour = (() => {
       p.grounded = false;
       p.coyote = 0;
       if (typeof AudioSFX !== "undefined") AudioSFX.swing();
-      spawnSplash(p.x, p.y + 18, factionId === "sunforged" ? "#d6f5b0" : "#ffaa66", 7);
+      spawnSplash(p.x, p.y + 18, (theme && theme.accent) || "#d6f5b0", 7);
     }
 
-    // Physics integration
     const prevBottom = p.y + p.h / 2;
     p.vy = Math.min(980, p.vy + GRAVITY * dt);
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     if (p.x < 24) p.x = 24;
 
-    // One-way top platform landings + solid block top
     p.grounded = false;
     const newBottom = p.y + p.h / 2;
     for (const pl of platforms) {
@@ -165,10 +198,32 @@ const Parkour = (() => {
         p.y = pl.y - p.h / 2;
         p.vy = 0;
         p.grounded = true;
+        if (pl.dx) p.x += pl.dx; // carry hero smoothly on moving platforms!
       }
     }
 
-    // Slime block enemies: stomp from above to bounce & squash! Side touch = hazard
+    // Spring bounce pads!
+    for (const sp of springs) {
+      if (Math.abs(p.x - sp.x) < 24 && p.vy >= 0 && Math.abs(newBottom - sp.y) < 18) {
+        p.vy = SPRING_VEL;
+        p.grounded = false;
+        if (typeof AudioSFX !== "undefined") AudioSFX.castSun();
+        spawnSplash(sp.x, sp.y - 6, "#ffe26a", 12);
+      }
+    }
+
+    // Collectible floating gold coins (+5g each!)
+    for (const c of coins) {
+      if (c.taken) continue;
+      if (Math.hypot(p.x - c.x, p.y - c.y) < 28) {
+        c.taken = true;
+        if (typeof AudioSFX !== "undefined") AudioSFX.coin();
+        spawnSplash(c.x, c.y, "#ffd64d", 8);
+        if (onCoin) onCoin(5);
+      }
+    }
+
+    // Slime stomp / side hit
     for (const s of slimes) {
       if (!s.alive) continue;
       s.x += s.vx * dt;
@@ -176,44 +231,36 @@ const Parkour = (() => {
       if (s.x > s.maxX) { s.x = s.maxX; s.vx = -Math.abs(s.vx); }
 
       const sy = s.y - s.r;
-      const dx = Math.abs(p.x - s.x);
-      const dy = Math.abs(p.y - sy);
-      if (dx < s.r + 14 && dy < s.r + 18) {
+      if (Math.abs(p.x - s.x) < s.r + 14 && Math.abs(p.y - sy) < s.r + 18) {
         if (p.vy > 0 && p.y < sy + 4) {
-          // Stomp bounce!
           s.alive = false;
           p.vy = BOUNCE_VEL;
           p.grounded = false;
           if (typeof AudioSFX !== "undefined") { AudioSFX.hit(); AudioSFX.coin(); }
-          spawnSplash(s.x, sy, factionId === "sunforged" ? "#6ef07a" : "#ff8844", 18);
+          spawnSplash(s.x, sy, (theme && theme.accent) || "#6ef07a", 18);
+          if (onSlimeStomp) onSlimeStomp();
         } else {
-          // Side contact -> redo wave (keep all loot!)
-          failRun("A Slime knocked you back! Redo the wave (loot kept!).");
+          failRun("A Slime knocked you back! Redo the wave (nothing lost!).");
           return;
         }
       }
     }
 
-    // Spikes check
+    // Spikes
     for (const sp of spikes) {
-      if (
-        p.x + 10 > sp.x + 4 &&
-        p.x - 10 < sp.x + sp.w - 4 &&
-        p.y + p.h / 2 > sp.y - 16 &&
-        p.y - p.h / 2 < sp.y
-      ) {
+      if (p.x + 10 > sp.x + 4 && p.x - 10 < sp.x + sp.w - 4 && p.y + p.h / 2 > sp.y - 16 && p.y - p.h / 2 < sp.y) {
         failRun("Hit spikes! Redo the combat wave (nothing lost!).");
         return;
       }
     }
 
-    // Fall into abyss check
+    // Fall into chasm
     if (p.y > vh + 120) {
       failRun("Fell into the chasm! Redo the combat wave (nothing lost!).");
       return;
     }
 
-    // Goal Flag reached!
+    // Goal Flag
     if (p.x >= goalX - 24 && Math.abs(p.y - (goalY - 24)) < 90) {
       active = false;
       if (typeof AudioSFX !== "undefined") AudioSFX.train();
@@ -221,11 +268,9 @@ const Parkour = (() => {
       return;
     }
 
-    // Smooth horizontal camera follow
     const targetCam = Math.max(0, Math.min(goalX - vw * 0.58, p.x - vw * 0.34));
     camX += (targetCam - camX) * Math.min(1, dt * 8);
 
-    // Particles
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.life -= dt;
@@ -245,73 +290,87 @@ const Parkour = (() => {
   function render(ctx, vw, vh, faction) {
     if (!active || !p) return;
     const isSun = factionId === "sunforged";
-    const bg = isSun ? bgGreen : bgEmber;
+    const th = theme || {
+      floor: isSun ? "#1e2e24" : "#24191e",
+      wall: isSun ? "#162026" : "#1c1317",
+      wallTop: isSun ? "#2b3d38" : "#3b2429",
+      accent: isSun ? "#63c95b" : "#ff8c42",
+      glow: isSun ? "#ffe484" : "#ffbb4a",
+      crystal: isSun ? "#5cd67d" : "#ff7733"
+    };
 
-    // 1. Dark atmospheric backdrop with soft woodland clearing image
-    ctx.fillStyle = isSun ? "#0e1a18" : "#170e12";
+    // Rich themed sky/cavern gradient background filling 100% viewport
+    const bgG = ctx.createLinearGradient(0, 0, 0, vh);
+    bgG.addColorStop(0, th.wall);
+    bgG.addColorStop(0.55, th.floor);
+    bgG.addColorStop(1, "#090a12");
+    ctx.fillStyle = bgG;
     ctx.fillRect(0, 0, vw, vh);
-    if (bg.complete && bg.naturalWidth > 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.52;
-      const sc = Math.max(vw / bg.naturalWidth, vh / bg.naturalHeight);
-      const dw = bg.naturalWidth * sc;
-      const dh = bg.naturalHeight * sc;
-      ctx.drawImage(bg, -camX * 0.14, (vh - dh) * 0.25, dw, dh);
-      ctx.restore();
-    }
 
-    // Deep bottom chasm mist
-    const mist = ctx.createLinearGradient(0, vh * 0.55, 0, vh);
-    mist.addColorStop(0, "rgba(10, 14, 22, 0)");
-    mist.addColorStop(1, isSun ? "rgba(8, 22, 22, 0.92)" : "rgba(22, 10, 12, 0.94)");
-    ctx.fillStyle = mist;
-    ctx.fillRect(0, vh * 0.55, vw, vh * 0.45);
+    // Subtle parallax pillars/ruins in background
+    ctx.save();
+    for (let i = 0; i < 12; i++) {
+      const px = ((i * 220) - camX * 0.25 + 4000) % (vw + 260) - 100;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+      ctx.fillRect(px, 60 + (i % 3) * 40, 44 + (i % 2) * 20, vh);
+      ctx.fillStyle = th.crystal;
+      ctx.globalAlpha = 0.16;
+      ctx.fillRect(px + 12, 95 + (i % 3) * 40, 12, 48);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
 
     ctx.save();
     ctx.translate(-camX, 0);
 
-    // 2. Dark Stone Brick Platforms with Lush Grass Tops
+    // Platforms
     for (const pl of platforms) {
-      // Main brick body
-      ctx.fillStyle = isSun ? "#2b323d" : "#2f252b";
+      ctx.fillStyle = th.wall;
       ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
       ctx.strokeStyle = INK;
       ctx.lineWidth = 3;
       ctx.strokeRect(pl.x, pl.y, pl.w, pl.h);
 
-      // Mortar brick rows
-      ctx.strokeStyle = "rgba(180, 195, 210, 0.18)";
-      ctx.lineWidth = 1.5;
-      for (let ry = pl.y + 20; ry < pl.y + pl.h; ry += 20) {
-        ctx.beginPath();
-        ctx.moveTo(pl.x, ry);
-        ctx.lineTo(pl.x + pl.w, ry);
-        ctx.stroke();
-        const off = ((ry - pl.y) / 20) % 2 === 0 ? 0 : 22;
-        for (let rx = pl.x + off; rx < pl.x + pl.w; rx += 44) {
-          ctx.beginPath();
-          ctx.moveTo(rx, ry);
-          ctx.lineTo(rx, Math.min(pl.y + pl.h, ry + 20));
-          ctx.stroke();
-        }
+      // Moving platform glow trim
+      if (pl.moveX) {
+        ctx.strokeStyle = th.glow;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pl.x + 3, pl.y + 8, pl.w - 6, pl.h - 12);
       }
 
-      // Lush grassy top strip with blades
-      ctx.fillStyle = isSun ? "#5db852" : "#d96c38";
+      // Lush themed top lip
+      ctx.fillStyle = th.accent;
       ctx.fillRect(pl.x - 2, pl.y - 4, pl.w + 4, 10);
-      ctx.strokeStyle = isSun ? "#8ce072" : "#ffaa5c";
-      ctx.lineWidth = 2;
-      for (let gx = pl.x + 8; gx < pl.x + pl.w - 6; gx += 16) {
-        ctx.beginPath();
-        ctx.moveTo(gx, pl.y - 4);
-        ctx.lineTo(gx - 3, pl.y - 11);
-        ctx.moveTo(gx + 5, pl.y - 4);
-        ctx.lineTo(gx + 8, pl.y - 10);
-        ctx.stroke();
-      }
     }
 
-    // 3. Sharp Spikes
+    // Floating gold coins
+    for (const c of coins) {
+      if (c.taken) continue;
+      const bob = Math.sin(time * 5 + c.x * 0.05) * 4;
+      ctx.fillStyle = "#ffd64d";
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y + bob, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Spring bounce pads
+    for (const sp of springs) {
+      ctx.fillStyle = "#e04c4c";
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y - 4, 20, 8, 0, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffe26a";
+      ctx.fillRect(sp.x - 8, sp.y - 10, 16, 4);
+    }
+
+    // Spikes
     for (const sp of spikes) {
       const count = Math.max(2, Math.floor(sp.w / 16));
       for (let i = 0; i < count; i++) {
@@ -321,7 +380,7 @@ const Parkour = (() => {
         ctx.lineTo(sx + 8, sp.y - 20);
         ctx.lineTo(sx + 16, sp.y);
         ctx.closePath();
-        ctx.fillStyle = "#c8d0dc";
+        ctx.fillStyle = "#d4dce8";
         ctx.fill();
         ctx.strokeStyle = INK;
         ctx.lineWidth = 2;
@@ -329,7 +388,7 @@ const Parkour = (() => {
       }
     }
 
-    // 4. Bouncy Slime Block Enemies (with golden stomp chevron!)
+    // Bouncy Slime Blocks
     for (const s of slimes) {
       if (!s.alive) continue;
       const squash = 1 + Math.sin(time * 7 + s.x) * 0.08;
@@ -341,13 +400,11 @@ const Parkour = (() => {
       ctx.lineTo(s.r, 0);
       ctx.lineTo(-s.r, 0);
       ctx.closePath();
-      ctx.fillStyle = isSun ? "#47d15c" : "#ff6b35";
+      ctx.fillStyle = th.accent;
       ctx.fill();
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.4;
       ctx.stroke();
-
-      // Cute eyes
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.arc(-5, -12, 3.2, 0, Math.PI * 2);
@@ -359,8 +416,6 @@ const Parkour = (() => {
       ctx.arc(5.5, -11.5, 1.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-
-      // Bouncing downward chevron hint ("jump on me!")
       const cb = Math.sin(time * 6) * 3;
       ctx.strokeStyle = "#ffe270";
       ctx.lineWidth = 2.5;
@@ -371,7 +426,7 @@ const Parkour = (() => {
       ctx.stroke();
     }
 
-    // 5. Goal Victory Flag
+    // Flag Goal
     ctx.strokeStyle = "#e8dfc8";
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -390,26 +445,17 @@ const Parkour = (() => {
     ctx.lineWidth = 2.2;
     ctx.stroke();
 
-    // 6. Hero Sprite (reusing our cartoon hero!)
+    // Hero
     if (typeof CartoonSprites !== "undefined") {
       CartoonSprites.drawHero(
         ctx,
-        {
-          x: p.x,
-          y: p.y + 4,
-          angle: p.facing > 0 ? 0 : Math.PI,
-          attackCd: 0,
-          shield: 0,
-          weaponTier: 0,
-          armorTier: 0
-        },
+        { x: p.x, y: p.y + 4, angle: p.facing > 0 ? 0 : Math.PI, attackCd: 0, shield: 0, weaponTier: 0, armorTier: 0 },
         faction,
         time,
         Math.abs(p.vx) > 10
       );
     }
 
-    // Splash particles
     for (const pt of particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
@@ -422,7 +468,7 @@ const Parkour = (() => {
 
     ctx.restore();
 
-    // 7. Top Parkour Progress Bar Banner
+    // Top progress banner
     const bw = Math.min(460, vw * 0.62);
     const bx = (vw - bw) / 2;
     ctx.save();
@@ -431,21 +477,17 @@ const Parkour = (() => {
     ctx.lineWidth = 2;
     ctx.fillRect(bx, 16, bw, 58);
     ctx.strokeRect(bx, 16, bw, 58);
-
     ctx.font = "bold 17px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
     ctx.fillStyle = "#f3ce78";
     ctx.fillText(courseIdx === 0 ? "Canopy Run" : "Rootbound Trial", vw / 2, 38);
-
     ctx.font = "600 11.5px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#d6dce8";
-    ctx.fillText("Jump on slimes • Avoid spikes • Reach the Flag!", vw / 2, 54);
-
-    // Track line
+    ctx.fillText("Grab coins • Use bounce pads • Stomp slimes • Avoid spikes!", vw / 2, 54);
     const prog = Math.max(0, Math.min(1, p.x / goalX));
     ctx.fillStyle = "rgba(255,255,255,0.18)";
     ctx.fillRect(bx + 26, 62, bw - 52, 5);
-    ctx.fillStyle = "#6fd3a7";
+    ctx.fillStyle = th.accent;
     ctx.fillRect(bx + 26, 62, (bw - 52) * prog, 5);
     ctx.restore();
   }

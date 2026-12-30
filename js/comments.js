@@ -4,6 +4,51 @@
 const CommentsBoard = (() => {
   const STORAGE_KEY = "rift_warriors_comments_v1";
   const NAME_KEY = "rift_warriors_comment_name_v1";
+  const CLIENT_ID_KEY = "rift_warriors_client_id_v1";
+  let usingCloud = false;
+  let remotePosts = { general: null, suggestions: null, report: null };
+
+  function getClientId() {
+    try {
+      if (typeof localStorage === "undefined") return "local";
+      let cid = localStorage.getItem(CLIENT_ID_KEY);
+      if (!cid) {
+        cid = `c_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem(CLIENT_ID_KEY, cid);
+      }
+      return cid;
+    } catch (_) {
+      return "local";
+    }
+  }
+
+  async function syncFromCloud(channel) {
+    if (typeof fetch === "undefined") return;
+    try {
+      const res = await fetch(`/api/comments?channel=${encodeURIComponent(channel)}`);
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json && Array.isArray(json.posts)) {
+        usingCloud = true;
+        const cid = getClientId();
+        const seeded = defaultData()[channel];
+        remotePosts[channel] = [
+          ...seeded,
+          ...json.posts.map((p) => ({
+            id: p.id,
+            author: p.author,
+            text: p.text,
+            tag: p.tag || "",
+            ts: p.ts,
+            own: p.client_id === cid
+          }))
+        ];
+        render();
+      }
+    } catch (_) {
+      // Offline / local fallback automatically stays active
+    }
+  }
 
   let activeTab = "general"; // general | suggestions | report
   let onOpenCb = null;
@@ -164,7 +209,7 @@ const CommentsBoard = (() => {
           : "Describe the bug or issue you found...";
     }
 
-    const posts = data[activeTab] || [];
+    const posts = (usingCloud && remotePosts[activeTab]) ? remotePosts[activeTab] : (data[activeTab] || []);
     list.innerHTML = "";
 
     if (posts.length === 0) {
@@ -291,6 +336,21 @@ const CommentsBoard = (() => {
     data[activeTab].push(post);
     saveData(data);
 
+    // Also push to shared Cloudflare D1 backend if available!
+    if (typeof fetch !== "undefined") {
+      fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: activeTab,
+          author: post.author,
+          text: post.text,
+          tag: post.tag,
+          clientId: getClientId()
+        })
+      }).then((r) => (r.ok ? syncFromCloud(activeTab) : null)).catch(() => {});
+    }
+
     inputEl.value = "";
     if (noteEl) {
       if (nameCensored || textRes.censored) {
@@ -308,6 +368,14 @@ const CommentsBoard = (() => {
     const data = loadData();
     data[activeTab] = (data[activeTab] || []).filter((p) => !(p.id === id && p.own));
     saveData(data);
+    if (usingCloud && remotePosts[activeTab]) {
+      remotePosts[activeTab] = remotePosts[activeTab].filter((p) => !(p.id === id && p.own));
+    }
+    if (typeof fetch !== "undefined") {
+      fetch(`/api/comments?id=${encodeURIComponent(id)}&clientId=${encodeURIComponent(getClientId())}`, {
+        method: "DELETE"
+      }).then(() => syncFromCloud(activeTab)).catch(() => {});
+    }
     if (typeof AudioSFX !== "undefined") AudioSFX.click();
     render();
   }
@@ -323,6 +391,7 @@ const CommentsBoard = (() => {
     if (noteEl && noteEl.classList) noteEl.classList.add("hidden");
     if (onOpenCb) onOpenCb();
     render();
+    syncFromCloud(activeTab);
     overlay.classList.add("active");
     if (typeof AudioSFX !== "undefined") AudioSFX.click();
   }
@@ -388,6 +457,7 @@ const CommentsBoard = (() => {
         activeTab = btn.dataset.tab;
         if (typeof AudioSFX !== "undefined") AudioSFX.click();
         render();
+        syncFromCloud(activeTab);
       });
     });
 
