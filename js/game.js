@@ -275,35 +275,38 @@
       toast("No saved game found yet.");
       return false;
     }
-    AudioSFX.unlock();
-    AudioSFX.stopTitleMusic();
-    AudioSFX.horn();
-    faction = FACTIONS[data.factionId];
-    player = createFreshPlayer(data.factionId);
-    Object.assign(player, data.player);
-    player.ranks = { ...player.ranks, ...(data.player.ranks || {}) };
-    totalKills = data.totalKills || 0;
-    titleScreen.classList.remove("active");
-    factionOverlay.classList.remove("active");
-    endOverlay.classList.remove("active");
-    if (pauseOverlay) pauseOverlay.classList.remove("active");
-    hud.classList.remove("hidden");
-    const port = document.getElementById("hudPortrait");
-    port.textContent = faction.crest;
-    port.className = "portrait" + (faction.id === "ashbound" ? " ashbound" : "");
-    document.getElementById("hudName").textContent = faction.championName;
-    loadStage(clamp(data.stageIdx || 0, 0, faction.stages.length - 1));
-    stageCleared = !!data.stageCleared;
-    killsThisStage = data.killsThisStage || 0;
-    if (villageState && data.chestOpened) villageState.chest.opened = true;
-    player.x = clamp(data.player.x || player.x, 40, WORLD.width - 40);
-    player.y = clamp(data.player.y || player.y, 40, WORLD.height - 40);
-    player.hp = clamp(data.player.hp || player.maxHp, 1, player.maxHp);
-    player.energy = clamp(data.player.energy || player.maxEnergy, 0, player.maxEnergy);
-    buildActionBar();
-    updateHUD();
-    mode = "play";
-    toast(`Loaded ${faction.shortName} • ${faction.stages[stageIdx].name} (Lv ${player.level})`);
+    ensureUsername((uname) => {
+      AudioSFX.unlock();
+      AudioSFX.stopTitleMusic();
+      AudioSFX.horn();
+      faction = FACTIONS[data.factionId];
+      player = createFreshPlayer(data.factionId);
+      Object.assign(player, data.player);
+      player.ranks = { ...player.ranks, ...(data.player.ranks || {}) };
+      totalKills = data.totalKills || 0;
+      titleScreen.classList.remove("active");
+      factionOverlay.classList.remove("active");
+      endOverlay.classList.remove("active");
+      if (pauseOverlay) pauseOverlay.classList.remove("active");
+      hud.classList.remove("hidden");
+      const port = document.getElementById("hudPortrait");
+      port.textContent = faction.crest;
+      port.className = "portrait" + (faction.id === "ashbound" ? " ashbound" : "");
+      document.getElementById("hudName").textContent = uname || faction.championName;
+      loadStage(clamp(data.stageIdx || 0, 0, faction.stages.length - 1));
+      stageCleared = !!data.stageCleared;
+      killsThisStage = data.killsThisStage || 0;
+      if (villageState && data.chestOpened) villageState.chest.opened = true;
+      player.x = clamp(data.player.x || player.x, 40, WORLD.width - 40);
+      player.y = clamp(data.player.y || player.y, 40, WORLD.height - 40);
+      player.hp = clamp(data.player.hp || player.maxHp, 1, player.maxHp);
+      player.energy = clamp(data.player.energy || player.maxEnergy, 0, player.maxEnergy);
+      buildActionBar();
+      updateHUD();
+      mode = "play";
+      startPresenceLoop();
+      toast(`Welcome back, ${uname}! (${faction.shortName} • Lv ${player.level})`);
+    });
     return true;
   }
 
@@ -640,25 +643,199 @@
     });
   }
 
+  // SHARED PERMANENT USERNAME & LIVE PRESENCE (Admin Panel)
+  const SHARED_NAME_KEY = "rift_warriors_comment_name_v1";
+  const SHARED_CID_KEY = "rift_warriors_client_id_v1";
+  let pendingUsernameCb = null;
+  let presenceTimer = null;
+  let adminPollTimer = null;
+
+  function getClientId() {
+    try {
+      if (typeof localStorage === "undefined") return "local";
+      let cid = localStorage.getItem(SHARED_CID_KEY);
+      if (!cid) {
+        cid = `c_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem(SHARED_CID_KEY, cid);
+      }
+      return cid;
+    } catch (_) { return "local"; }
+  }
+
+  function getPlayerUsername() {
+    try {
+      if (typeof localStorage === "undefined") return "";
+      return (localStorage.getItem(SHARED_NAME_KEY) || "").trim();
+    } catch (_) { return ""; }
+  }
+
+  function setPlayerUsername(name) {
+    try {
+      if (typeof localStorage !== "undefined") localStorage.setItem(SHARED_NAME_KEY, name);
+    } catch (_) {}
+  }
+
+  function ensureUsername(onDone) {
+    const existing = getPlayerUsername();
+    if (existing) {
+      if (onDone) onDone(existing);
+      return;
+    }
+    const ov = document.getElementById("usernameOverlay");
+    const inp = document.getElementById("reqUsernameInput");
+    const err = document.getElementById("reqUsernameError");
+    if (!ov || !inp) {
+      if (onDone) onDone("Adventurer");
+      return;
+    }
+    pendingUsernameCb = onDone;
+    if (err && err.classList) err.classList.add("hidden");
+    inp.value = "";
+    ov.classList.add("active");
+    if (inp.focus) setTimeout(() => inp.focus(), 60);
+  }
+
+  function getLocationLabel() {
+    if (!faction) return "Title";
+    if (mode === "parkour") return "Parkour";
+    if (inVault) return "Treasure Vault";
+    const sc = faction.stages[stageIdx];
+    if (sc && sc.isVillage) return "Village";
+    const exp = EXPEDITIONS[selectedExpIdx];
+    return exp ? exp.name : "Dungeon";
+  }
+
+  function sendPresence(isJoin = false) {
+    if (typeof fetch === "undefined" || !faction) return;
+    const username = getPlayerUsername();
+    if (!username) return;
+    try {
+      fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId: getClientId(),
+          username,
+          faction: faction.id,
+          level: player ? player.level : 1,
+          location: getLocationLabel(),
+          isJoin: !!isJoin
+        })
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  function startPresenceLoop() {
+    sendPresence(true);
+    if (presenceTimer) clearInterval(presenceTimer);
+    presenceTimer = setInterval(() => {
+      if (faction) sendPresence(false);
+    }, 20000);
+  }
+
+  function escapeAdminHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatRelTime(ts, now) {
+    const diff = Math.max(0, Math.floor((now - ts) / 1000));
+    if (diff < 10) return "just now";
+    if (diff < 60) return `${diff}s ago`;
+    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+    return new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  async function fetchAdminPanel() {
+    const countEl = document.getElementById("adminLiveCount");
+    const liveList = document.getElementById("adminLiveList");
+    const histList = document.getElementById("adminHistoryList");
+    const updEl = document.getElementById("adminUpdatedAt");
+    if (!liveList || !histList) return;
+    try {
+      const res = await fetch("/api/admin", { headers: { "x-admin-pass": "DanCode" } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const now = data.serverTs || Date.now();
+      if (countEl) countEl.textContent = String(data.liveCount || 0);
+      if (updEl) updEl.textContent = `Updated ${new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+
+      const live = data.livePlayers || [];
+      liveList.innerHTML = live.length
+        ? live.map((p) => `
+          <div class="admin-row">
+            <div class="admin-row-left">
+              <span class="admin-user">${escapeAdminHtml(p.username)}</span>
+              <span class="admin-tag ${p.faction === "ashbound" ? "ash" : "sun"}">${p.faction === "ashbound" ? "Ash" : "Sun"} Lv.${p.level || 1}</span>
+              <span class="admin-tag loc">${escapeAdminHtml(p.location || "Village")}</span>
+            </div>
+            <span class="admin-time">${formatRelTime(p.last_seen, now)}</span>
+          </div>`).join("")
+        : `<div class="comment-empty" style="padding:14px;">No active players right now.</div>`;
+
+      const hist = data.history || [];
+      histList.innerHTML = hist.length
+        ? hist.map((h) => `
+          <div class="admin-row">
+            <div class="admin-row-left">
+              <span class="admin-user">${escapeAdminHtml(h.username)}</span>
+              <span class="admin-tag ${h.faction === "ashbound" ? "ash" : "sun"}">${h.faction === "ashbound" ? "Ash" : "Sun"} Lv.${h.level || 1}</span>
+              <span class="admin-tag loc">${escapeAdminHtml(h.location || "Village")}</span>
+            </div>
+            <span class="admin-time">Joined ${new Date(h.joined_ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+          </div>`).join("")
+        : `<div class="comment-empty" style="padding:14px;">No recent joins recorded yet.</div>`;
+    } catch (_) {
+      if (updEl) updEl.textContent = "Offline / unreachable";
+      liveList.innerHTML = `<div class="comment-empty" style="padding:14px;">Live data available on rift-warriors.pages.dev</div>`;
+    }
+  }
+
+  function openAdminPanel() {
+    if (!isAdmin) return;
+    const ov = document.getElementById("adminOverlay");
+    if (!ov) return;
+    AudioSFX.click();
+    mode = "paused";
+    ov.classList.add("active");
+    fetchAdminPanel();
+    if (adminPollTimer) clearInterval(adminPollTimer);
+    adminPollTimer = setInterval(fetchAdminPanel, 10000);
+  }
+
+  function closeAdminPanel() {
+    const ov = document.getElementById("adminOverlay");
+    if (ov && ov.classList) ov.classList.remove("active");
+    if (adminPollTimer) { clearInterval(adminPollTimer); adminPollTimer = null; }
+    closeModals();
+  }
+
   function startCampaign(factionId) {
-    AudioSFX.unlock();
-    AudioSFX.stopTitleMusic();
-    AudioSFX.horn();
-    faction = FACTIONS[factionId];
-    player = createFreshPlayer(factionId);
-    stageIdx = 0;
-    totalKills = 0;
-    titleScreen.classList.remove("active");
-    factionOverlay.classList.remove("active");
-    endOverlay.classList.remove("active");
-    hud.classList.remove("hidden");
-    const port = document.getElementById("hudPortrait");
-    port.textContent = faction.crest;
-    port.className = "portrait" + (faction.id === "ashbound" ? " ashbound" : "");
-    document.getElementById("hudName").textContent = faction.championName;
-    loadStage(0);
-    mode = "play";
-    toast(`Avenge ${faction.fallenKing}! Visit ${faction.trainer.name} to train abilities.`);
+    ensureUsername((uname) => {
+      AudioSFX.unlock();
+      AudioSFX.stopTitleMusic();
+      AudioSFX.horn();
+      faction = FACTIONS[factionId];
+      player = createFreshPlayer(factionId);
+      stageIdx = 0;
+      totalKills = 0;
+      titleScreen.classList.remove("active");
+      factionOverlay.classList.remove("active");
+      endOverlay.classList.remove("active");
+      hud.classList.remove("hidden");
+      const port = document.getElementById("hudPortrait");
+      port.textContent = faction.crest;
+      port.className = "portrait" + (faction.id === "ashbound" ? " ashbound" : "");
+      document.getElementById("hudName").textContent = uname || faction.championName;
+      loadStage(0);
+      mode = "play";
+      startPresenceLoop();
+      toast(`Welcome, ${uname}! Avenge ${faction.fallenKing}!`);
+    });
   }
 
   function loadStage(idx) {
@@ -940,6 +1117,10 @@
     const adminSkipBtn = document.getElementById("btnAdminSkip");
     if (adminSkipBtn && adminSkipBtn.classList) {
       adminSkipBtn.classList.toggle("hidden", !isAdmin);
+    }
+    const adminPanelBtn = document.getElementById("btnAdminPanel");
+    if (adminPanelBtn && adminPanelBtn.classList) {
+      adminPanelBtn.classList.toggle("hidden", !isAdmin);
     }
 
     const trainBtn = document.getElementById("btnOpenTrainer");
@@ -1783,7 +1964,7 @@
         if (isRaidMode) GameSystems.unlockAch("raid_clear", toast, (rg) => { player.gold += rg; });
         if (selectedExpIdx >= 4) GameSystems.unlockAch("citadel_win", toast, (rg) => { player.gold += rg; });
         GameSystems.submitScore({
-          name: faction.championName,
+          name: getPlayerUsername() || faction.championName,
           faction: faction.id,
           difficulty: settings.difficulty,
           level: player.level,
@@ -2983,11 +3164,14 @@
   document.getElementById("btnCloseSpellbook").addEventListener("click", closeModals);
   document.getElementById("btnCloseNpc").addEventListener("click", closeModals);
 
-  // Title Continue button
+  // Title Continue button + Auto-load last save straight away on startup
   const btnContinueSave = document.getElementById("btnContinueSave");
   if (btnContinueSave) btnContinueSave.addEventListener("click", loadGame);
   syncContinueButton();
   applySettings();
+  if (getSavedData()) {
+    loadGame();
+  }
 
   // Pause & Settings Menu event listeners
   const addClick = (id, fn) => {
@@ -3169,7 +3353,20 @@
   addClick("btnSfxPlus", () => { settings.sfx = clamp(settings.sfx + 5, 0, 100); persistSettings(); applySettings(); AudioSFX.click(); });
   addClick("btnToggleShake", () => { settings.shakeFlash = !settings.shakeFlash; persistSettings(); applySettings(); AudioSFX.click(); });
   addClick("btnPauseMute", () => { settings.muted = !settings.muted; persistSettings(); applySettings(); syncMusicLabel(); });
-  addClick("btnPauseNew", () => { closeModals(); openFactionSelect(); });
+  addClick("btnPauseNew", () => {
+    const ok = typeof confirm === "function"
+      ? confirm("Start a New Game? This will clear your saved progress.")
+      : true;
+    if (!ok) return;
+    try {
+      if (typeof localStorage !== "undefined") localStorage.removeItem(SAVE_KEY);
+    } catch (_) {}
+    if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+    syncContinueButton();
+    closeModals();
+    openFactionSelect();
+    toast("Save cleared — choose your faction to start fresh!");
+  });
   addClick("btnPauseFullscreen", toggleFullscreen);
 
   // Adventure Lobby event listeners
@@ -3282,6 +3479,33 @@
     }
   });
   addClick("btnReturnVillage", returnToVillage);
+  addClick("btnAdminPanel", openAdminPanel);
+  addClick("btnCloseAdmin", closeAdminPanel);
+  addClick("btnAdminRefresh", () => { AudioSFX.click(); fetchAdminPanel(); });
+  const submitRequiredUsername = () => {
+    const inp = document.getElementById("reqUsernameInput");
+    const err = document.getElementById("reqUsernameError");
+    const ov = document.getElementById("usernameOverlay");
+    if (!inp) return;
+    let clean = String(inp.value || "").trim().slice(0, 24);
+    if (clean.length < 2) {
+      if (err) { err.textContent = "Please enter a username (at least 2 characters)."; err.classList.remove("hidden"); }
+      return;
+    }
+    setPlayerUsername(clean);
+    if (ov && ov.classList) ov.classList.remove("active");
+    if (err && err.classList) err.classList.add("hidden");
+    const cb = pendingUsernameCb;
+    pendingUsernameCb = null;
+    if (cb) cb(clean);
+  };
+  addClick("btnConfirmUsername", submitRequiredUsername);
+  const reqUInp = document.getElementById("reqUsernameInput");
+  if (reqUInp && reqUInp.addEventListener) {
+    reqUInp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); submitRequiredUsername(); }
+    });
+  }
   addClick("btnAdminSkip", () => {
     if (!isAdmin || !faction) return;
     AudioSFX.train();
@@ -3344,7 +3568,9 @@
         isAdmin = true;
         const sb = document.getElementById("btnAdminSkip");
         if (sb && sb.classList) sb.classList.remove("hidden");
-        toast("⚡ Admin Mode Unlocked! Skip button enabled in top-right HUD.");
+        const ap = document.getElementById("btnAdminPanel");
+        if (ap && ap.classList) ap.classList.remove("hidden");
+        toast("⚡ Admin Mode Unlocked! Panel & Skip enabled in top-right HUD.");
       },
       onOpen: () => {
         preCommentsMode = mode;
@@ -3406,7 +3632,10 @@
       return;
     }
     if (k === "escape") {
-      if (typeof CommentsBoard !== "undefined" && CommentsBoard.isOpen()) {
+      const admOv = document.getElementById("adminOverlay");
+      if (admOv && admOv.classList && admOv.classList.contains("active")) {
+        closeAdminPanel();
+      } else if (typeof CommentsBoard !== "undefined" && CommentsBoard.isOpen()) {
         CommentsBoard.close();
       } else if (lobbyOverlay && lobbyOverlay.classList && lobbyOverlay.classList.contains("active")) {
         lobbyOverlay.classList.remove("active");

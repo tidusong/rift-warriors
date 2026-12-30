@@ -143,6 +143,7 @@
             <span class="gold-coin-icon">●</span>
             <span id="hudGold">45</span><span class="gold-unit">g</span>
           </div>
+          <button id="btnAdminPanel" class="ornate-icon-btn admin-panel-btn hidden" title="Admin Panel (Live Players &amp; History)">🛡️</button>
           <button id="btnAdminSkip" class="ornate-icon-btn admin-skip-btn hidden" title="Admin Skip Stage">⚡</button>
           <button id="btnHudSettings" class="ornate-icon-btn" title="Pause &amp; Settings (Esc)">⚙️</button>
         </div>
@@ -477,6 +478,54 @@
           <button id="btnCloseAch" class="pause-close">✕</button>
         </div>
         <div id="achList" class="comment-list"></div>
+      </div>
+    </div>
+
+    <!-- REQUIRED PERMANENT USERNAME MODAL (shared with General Chat) -->
+    <div id="usernameOverlay" class="overlay">
+      <div class="pause-panel" style="width:min(460px,92vw);">
+        <div class="pause-header">
+          <div class="pause-brand">
+            <span class="pause-diamond">⚔️</span>
+            <span>CHOOSE YOUR USERNAME</span>
+          </div>
+        </div>
+        <div class="pause-body">
+          <p class="admin-sub-note">
+            Enter your permanent warrior name before entering the realm. This username is <strong>locked forever</strong> and shared with General Chat.
+          </p>
+          <input id="reqUsernameInput" class="comment-name-input" style="width:100%;max-width:none;padding:10px 12px;font-size:15px;" type="text" maxlength="24" placeholder="Enter your username (2–24 chars)" autocomplete="off" />
+          <div id="reqUsernameError" class="admin-err hidden"></div>
+          <button id="btnConfirmUsername" class="pause-btn accent" style="width:100%;padding:12px;">Enter Rift Warriors</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADMIN PANEL MODAL (Live Player Count & Recent Join History) -->
+    <div id="adminOverlay" class="overlay">
+      <div class="pause-panel comments-panel">
+        <div class="pause-header">
+          <div class="pause-brand">
+            <span class="pause-diamond">🛡️</span>
+            <span>ADMIN PANEL</span>
+          </div>
+          <button id="btnCloseAdmin" class="pause-close" title="Close (Esc)">✕</button>
+        </div>
+        <div class="admin-stats-bar">
+          <div class="admin-live-pill">
+            <span class="live-dot"></span>
+            <span>Live Now:</span>
+            <strong id="adminLiveCount">0</strong>
+          </div>
+          <div class="admin-stats-right">
+            <span id="adminUpdatedAt" class="admin-updated">Auto-refresh 10s</span>
+            <button id="btnAdminRefresh" class="pause-btn" style="padding:5px 12px;font-size:12px;">↻ Refresh</button>
+          </div>
+        </div>
+        <div class="admin-section-title">Active Players (last 60s)</div>
+        <div id="adminLiveList" class="admin-list"></div>
+        <div class="admin-section-title">Recent Join History (last 50)</div>
+        <div id="adminHistoryList" class="admin-list"></div>
       </div>
     </div>
 
