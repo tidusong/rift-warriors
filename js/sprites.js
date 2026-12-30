@@ -365,7 +365,20 @@ const CartoonSprites = (() => {
 
     ctx.restore(); // undo facing flip so weapon aims at true cursor angle!
 
-    // Animated Weapon Aimed at Cursor (with snappy swing arc on attack!)
+    // Animated Weapon Aimed at Cursor (with snappy swing arc + visible Forge upgrade glow!)
+    const wTier = player.weaponTier || 0;
+    const aTier = player.armorTier || 0;
+    if (aTier > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.14 + aTier * 0.06 + Math.sin(time * 4) * 0.04;
+      ctx.strokeStyle = isSun ? "#ffe28a" : "#ff884d";
+      ctx.lineWidth = 2 + aTier * 0.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 16 + aTier * 2, 22 + aTier * 1.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const swingProg = player.attackCd > 0 ? player.attackCd / 0.34 : 0;
     const swingOffset = swingProg > 0 ? Math.sin(swingProg * Math.PI) * 1.35 * facing : 0;
     const wepAngle = player.angle + swingOffset;
@@ -373,6 +386,11 @@ const CartoonSprites = (() => {
     ctx.save();
     ctx.translate(Math.cos(player.angle) * 6, -1 + Math.sin(player.angle) * 4);
     ctx.rotate(wepAngle);
+
+    if (wTier > 0) {
+      ctx.shadowColor = isSun ? "#ffe270" : "#ff6622";
+      ctx.shadowBlur = 7 + wTier * 6;
+    }
 
     if (isSun) {
       // Radiant Sunforged Greatsword
@@ -1235,6 +1253,101 @@ const CartoonSprites = (() => {
     ctx.restore();
   }
 
+  // Cute wagging-tail Village Dog (Sunforged) / Ember Hound (Ashbound)
+  function drawDog(ctx, x, y, factionId, time) {
+    const isSun = factionId === "sunforged";
+    const wag = Math.sin(time * 9) * 0.45;
+    const breathe = Math.sin(time * 2.5) * 0.8;
+    drawShadow(ctx, x, y + 8, 13, 5, 0.3);
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Wagging tail
+    ctx.save();
+    ctx.translate(-10, 0);
+    ctx.rotate(-0.6 + wag);
+    roundRectPath(ctx, -9, -2.5, 10, 4.5, 2.2);
+    fillStroke(ctx, isSun ? "#c98b47" : "#4a2420", INK, 1.8);
+    ctx.restore();
+
+    // Cozy curled body
+    ctx.beginPath();
+    ctx.ellipse(0, 2 + breathe * 0.5, 11, 7.5, 0, 0, Math.PI * 2);
+    fillStroke(ctx, isSun ? "#d99b52" : "#3a2224", INK, 2.0);
+
+    // Cute floppy-eared head
+    ctx.beginPath();
+    ctx.arc(9, -3 + breathe * 0.6, 6.8, 0, Math.PI * 2);
+    fillStroke(ctx, isSun ? "#e3aa64" : "#4a2c2e", INK, 1.9);
+    // Ear
+    ctx.beginPath();
+    ctx.ellipse(5.5, -2 + breathe * 0.6, 2.6, 5, 0.35, 0, Math.PI * 2);
+    fillStroke(ctx, isSun ? "#9c6228" : "#261517", INK, 1.6);
+    // Eye & nose
+    ctx.fillStyle = isSun ? "#1c1310" : "#ff8d3b";
+    ctx.beginPath();
+    ctx.arc(11.4, -4 + breathe * 0.6, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#1c1310";
+    ctx.beginPath();
+    ctx.arc(14.8, -2 + breathe * 0.6, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // Cheerful pecking Village Chicken (Sunforged) / Cinder Beetle (Ashbound)
+  function drawChicken(ctx, x, y, factionId, time, seed = 0) {
+    const isSun = factionId === "sunforged";
+    const wanderX = x + Math.sin(time * 0.8 + seed) * 26;
+    const wanderY = y + Math.cos(time * 0.6 + seed * 1.4) * 10;
+    const facing = Math.cos(time * 0.8 + seed) >= 0 ? 1 : -1;
+    const peck = Math.sin(time * 5.2 + seed * 2) > 0.72 ? 0.32 : 0;
+    const hop = Math.abs(Math.sin(time * 6 + seed)) * 1.6;
+
+    drawShadow(ctx, wanderX, wanderY + 6, 7.5, 3, 0.25);
+    ctx.save();
+    ctx.translate(wanderX, wanderY - hop);
+    ctx.scale(facing, 1);
+    ctx.rotate(peck);
+
+    if (isSun) {
+      // Fluffy cartoon chicken body
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 7.5, 5.5, 0, 0, Math.PI * 2);
+      fillStroke(ctx, "#fffaf0", INK, 1.8);
+      // Red comb
+      ctx.fillStyle = "#e03e36";
+      ctx.beginPath();
+      ctx.arc(5, -6, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Beak
+      ctx.fillStyle = "#f5b038";
+      ctx.beginPath();
+      ctx.moveTo(6.5, -2.5);
+      ctx.lineTo(10.5, -1);
+      ctx.lineTo(6.5, 0.5);
+      ctx.closePath();
+      ctx.fill();
+      // Eye
+      ctx.fillStyle = INK;
+      ctx.beginPath();
+      ctx.arc(4.8, -2.6, 1.0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Cute glowing volcanic ember beetle
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 7, 5, 0, 0, Math.PI * 2);
+      fillStroke(ctx, "#3d2629", INK, 1.8);
+      ctx.fillStyle = "#ff7733";
+      ctx.beginPath();
+      ctx.arc(-2, -1, 2.2, 0, Math.PI * 2);
+      ctx.arc(2.5, -0.5, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   return {
     drawHero,
     drawVillagerNPC,
@@ -1244,6 +1357,8 @@ const CartoonSprites = (() => {
     drawEnemy,
     drawBoss,
     drawTotem,
-    drawCoin
+    drawCoin,
+    drawDog,
+    drawChicken
   };
 })();

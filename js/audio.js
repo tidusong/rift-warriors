@@ -45,6 +45,7 @@ const AudioSFX = (() => {
   let voiceMuted = false;
   let activeAudio = null;
   const voiceCache = new Map();
+  let musicMode = "title"; // "title" | "village"
   let stepIdx = 0;
 
   function createNoiseBuffer(c, dur = 1.0) {
@@ -170,6 +171,20 @@ const AudioSFX = (() => {
     if (!c || !musicMaster) return;
 
     const ch = CHORDS[stepIdx % CHORDS.length];
+    if (musicMode === "village") {
+      // Gentle cozy acoustic-harp village loop (no heavy war drums!)
+      const barDur = 3.8;
+      ch.pad.forEach((f, idx) => {
+        playNote(f, barDur + 0.5, "sine", 0.028, musicMaster, 620, idx * 0.08);
+      });
+      ch.arp.forEach((f, i) => {
+        playNote(f, 1.15, "triangle", 0.036, musicMaster, 1450, i * 0.58);
+      });
+      stepIdx++;
+      musicTimer = setTimeout(scheduleBar, barDur * 1000);
+      return;
+    }
+
     const barDur = 3.2;
 
     // Deep war-horn bass drone
@@ -199,6 +214,7 @@ const AudioSFX = (() => {
   return {
     unlock() { ensure(); },
     startTitleMusic() {
+      musicMode = "title";
       if (musicMuted) return false;
       const c = ensure();
       if (!c) return false;
@@ -208,12 +224,33 @@ const AudioSFX = (() => {
       if (musicPlaying) return true;
       musicMaster = c.createGain();
       musicMaster.gain.setValueAtTime(0.001, c.currentTime);
-      musicMaster.gain.linearRampToValueAtTime(musicDucked ? 0.14 : 0.42, c.currentTime + 1.2);
+      musicMaster.gain.linearRampToValueAtTime(musicDucked ? 0.001 : Math.max(0.001, musicVolume * 0.72), c.currentTime + 1.2);
       musicMaster.connect(c.destination);
       musicPlaying = true;
       stepIdx = 0;
       scheduleBar();
       return true;
+    },
+    startVillageMusic() {
+      musicMode = "village";
+      if (musicMuted) return false;
+      const c = ensure();
+      if (!c) return false;
+      if (c.state === "suspended") c.resume().catch(() => {});
+      if (musicPlaying) return true;
+      musicMaster = c.createGain();
+      musicMaster.gain.setValueAtTime(0.001, c.currentTime);
+      musicMaster.gain.linearRampToValueAtTime(Math.max(0.001, musicVolume * 0.65), c.currentTime + 1.0);
+      musicMaster.connect(c.destination);
+      musicPlaying = true;
+      stepIdx = 0;
+      scheduleBar();
+      return true;
+    },
+    splash() {
+      playNoiseBurst(0.28, 0.08, "bandpass", 1600, 520, 0.0);
+      tone(680, 0.14, "sine", 0.05, 980, 0.04);
+      tone(980, 0.2, "sine", 0.04, 1320, 0.11);
     },
     stopTitleMusic() {
       musicPlaying = false;

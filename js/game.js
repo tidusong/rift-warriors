@@ -74,9 +74,16 @@
   let nearElder = false;
   let nearChest = false;
   let nearPortal = false;
+  let nearFountain = false;
+  let nearSign = false;
+  let nearDoor = null; // { label, action }
   let nearVillager = null;
   let activeNpcRole = null;
   let villageState = null;
+  let signIdx = 0;
+  let dummyCombo = 0;
+  let dummyComboTimer = 0;
+  let dummyComboDmg = 0;
   let trainer = { x: 220, y: WORLD.height / 2 - 110 };
   let hoveredSide = "sunforged";
   let pendingFaction = null;
@@ -165,6 +172,7 @@
           bountyDummyClaimed: player.bountyDummyClaimed,
           bountyVanguardAccepted: player.bountyVanguardAccepted,
           bountyVanguardClaimed: player.bountyVanguardClaimed,
+          buff: player.buff ? { ...player.buff } : null,
           ranks: { ...player.ranks }
         }
       };
@@ -347,9 +355,65 @@
       bountyDummyClaimed: false,
       bountyVanguardAccepted: false,
       bountyVanguardClaimed: false,
+      buff: null,
       ranks,
       cooldowns
     };
+  }
+
+  function applyFountainWish() {
+    const WISH_COST = 10;
+    if (player.gold < WISH_COST) {
+      toast("Tossing a coin into the Fountain costs 10g!");
+      return;
+    }
+    player.gold -= WISH_COST;
+    // Remove previous Titan's Vigor Max HP bonus before applying a new wish
+    if (player.buff && player.buff.id === "vigor") {
+      player.maxHp = Math.max(100, player.maxHp - 25);
+      player.hp = Math.min(player.hp, player.maxHp);
+    }
+    const isSun = faction.id === "sunforged";
+    const pool = [
+      { id: "speed",  label: "Swiftwind",  icon: "💨", desc: "+15% Movement Speed" },
+      { id: "vigor",  label: "Titan's Vigor", icon: "❤️", desc: "+25 Max HP" },
+      { id: "energy", label: "Arcane Surge", icon: "💧", desc: "+25% Energy Regen" },
+      { id: "might",  label: isSun ? "Solar Might" : "Ember Might", icon: "✨", desc: "+6 Basic Attack Damage" }
+    ];
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    // Random duration strictly between 10 and 20 minutes (600..1200 seconds)
+    const durationSec = Math.floor(600 + Math.random() * 601);
+    player.buff = { ...picked, remaining: durationSec };
+    if (picked.id === "vigor") {
+      player.maxHp += 25;
+      player.hp = Math.min(player.maxHp, player.hp + 25);
+    }
+    const mins = Math.floor(durationSec / 60);
+    const secs = String(durationSec % 60).padStart(2, "0");
+    AudioSFX.splash();
+    AudioSFX.heal();
+    spawnParticles(680, WORLD.height / 2, isSun ? "#8ceeff" : "#ffaa55", 22, 160, 0.65);
+    addFloater(680, WORLD.height / 2 - 42, `${picked.icon} ${picked.label}!`, "#a8f5cf", 16);
+    toast(`Fountain Blessing: ${picked.label} (${picked.desc}) for ${mins}:${secs}!`);
+    updateHUD();
+    saveGame(false);
+  }
+
+  function getLoreNotes() {
+    const isSun = faction && faction.id === "sunforged";
+    return isSun
+      ? [
+          "Notice: Dawnwatch Haven stands by King Aurelian's last sacrifice. Loot the Supply Chest (+50g) in the square before you march.",
+          "Tip: Toss 10g into the Fountain for a random blessing lasting 10 to 20 minutes!",
+          "Tip: Press F at the Smithy, Tavern, or Sanctum doors—or right beside any villager—to use their services.",
+          "Tip: Press H anytime in battle to drink a Healing Potion (+55% HP). Restock at the Tavern!"
+        ]
+      : [
+          "Notice: Emberbrook Refuge endures by King Vaelgor's oath. Claim the Supply Chest (+50g) before entering the War-Gate.",
+          "Tip: Toss 10g into the Ember Fountain for a random blessing lasting 10 to 20 minutes!",
+          "Tip: Press F at the Smithy, Tavern, or Sanctum doors—or beside any villager—to gear up.",
+          "Tip: Press H anytime in battle to drink a Healing Potion (+55% HP). Restock at the Tavern!"
+        ];
   }
 
   const WEAPON_UPGRADES = [
@@ -532,6 +596,14 @@
         elder: { x: 415, y: 565, name: sc.elderName, quote: sc.elderQuote },
         chest: { x: 680, y: 615, opened: false },
         portal: { x: WORLD.width - 185, y: WORLD.height / 2 },
+        signpost: { x: 545, y: 540 },
+        pets: {
+          dog: { x: 785, y: 748 },
+          chickens: [
+            { x: 300, y: 748, seed: 0.4 },
+            { x: 505, y: 758, seed: 2.3 }
+          ]
+        },
         villagers: [
           { x: 885, y: 360, range: 40, speed: 0.65, phase: 0.2, role: "blacksmith", tunic: faction.id === "sunforged" ? "#4e73a3" : "#7a4438", name: "Blacksmith" },
           { x: 895, y: 605, range: 48, speed: 0.6, phase: 1.9, role: "innkeeper", tunic: faction.id === "sunforged" ? "#5d9448" : "#614861", name: "Innkeeper" },
@@ -555,7 +627,9 @@
         hitFlash: 0
       });
       toast(`Welcome to ${sc.name}! Speak with ${sc.elderName}, loot the chest, and train with ${faction.trainer.name}.`);
+      AudioSFX.startVillageMusic();
     } else {
+      AudioSFX.stopTitleMusic();
       trainer = { x: 220, y: WORLD.height / 2 - 115 };
       props = WorldArt.buildStageProps(WORLD.width, WORLD.height, stageIdx, faction.id, false);
 
@@ -664,6 +738,18 @@
     document.getElementById("xpFill").style.width = `${Math.min(100, (player.xp / player.xpNext) * 100)}%`;
     document.getElementById("xpText").textContent = `XP ${player.xp} / ${player.xpNext}`;
     document.getElementById("hudGold").textContent = player.gold;
+
+    const buffPill = document.getElementById("buffPill");
+    if (buffPill && buffPill.classList) {
+      if (player.buff && player.buff.remaining > 0) {
+        const m = Math.floor(player.buff.remaining / 60);
+        const s = String(Math.floor(player.buff.remaining % 60)).padStart(2, "0");
+        buffPill.textContent = `${player.buff.icon} ${player.buff.label} • ${m}:${s}`;
+        buffPill.classList.remove("hidden");
+      } else {
+        buffPill.classList.add("hidden");
+      }
+    }
 
     const sc = faction.stages[stageIdx];
     document.getElementById("hudStage").textContent = sc.name;
@@ -1130,7 +1216,7 @@
     AudioSFX.swing();
     const ang = player.angle;
     const range = 74;
-    const dmg = 16 + (player.level - 1) * 5 + getWeaponBonus();
+    const dmg = 16 + (player.level - 1) * 5 + getWeaponBonus() + (player.buff && player.buff.id === "might" ? 6 : 0);
     effects.push({ type: "arc", x: player.x, y: player.y, angle: ang, range, spread: 1.0, color: faction.secondary, life: 0.16, maxLife: 0.16 });
     let hitAny = false;
     enemies.forEach((e) => {
@@ -1277,6 +1363,9 @@
     spawnParticles(e.x, e.y, e.color, isCrit ? 10 : 5, 130, 0.35);
     if (e.isDummy) {
       player.dummyHits++;
+      dummyCombo++;
+      dummyComboDmg += dmg;
+      dummyComboTimer = 3.2;
       e.hp = e.maxHp;
       if (player.dummyHits === 5 && !player.bountyDummyClaimed) {
         toast("Scout Bounty Ready! Talk to the Scout to claim +40g.");
@@ -1412,10 +1501,29 @@
       saveGame(false);
     }
 
-    // Cooldowns & regen
+    // Cooldowns, regen & Fountain Blessing timer
     player.attackCd = Math.max(0, player.attackCd - dt);
     player.invuln = Math.max(0, player.invuln - dt);
-    player.energy = Math.min(player.maxEnergy, player.energy + 14 * dt);
+    const eRegen = player.buff && player.buff.id === "energy" ? 17.5 : 14;
+    player.energy = Math.min(player.maxEnergy, player.energy + eRegen * dt);
+    if (player.buff) {
+      player.buff.remaining -= dt;
+      if (player.buff.remaining <= 0) {
+        if (player.buff.id === "vigor") {
+          player.maxHp = Math.max(100, player.maxHp - 25);
+          player.hp = Math.min(player.hp, player.maxHp);
+        }
+        toast(`${player.buff.label} blessing has faded.`);
+        player.buff = null;
+      }
+    }
+    if (dummyComboTimer > 0) {
+      dummyComboTimer -= dt;
+      if (dummyComboTimer <= 0) {
+        dummyCombo = 0;
+        dummyComboDmg = 0;
+      }
+    }
     Object.keys(player.cooldowns).forEach((k) => {
       if (player.cooldowns[k] > 0) player.cooldowns[k] = Math.max(0, player.cooldowns[k] - dt);
     });
@@ -1442,8 +1550,9 @@
       if (mx !== 0 || my !== 0) {
         player.isMoving = true;
         const len = Math.hypot(mx, my);
-        player.x = clamp(player.x + (mx / len) * player.speed * dt, 40, WORLD.width - 40);
-        player.y = clamp(player.y + (my / len) * player.speed * dt, 40, WORLD.height - 40);
+        const effSpeed = player.speed * (player.buff && player.buff.id === "speed" ? 1.15 : 1);
+        player.x = clamp(player.x + (mx / len) * effSpeed * dt, 40, WORLD.width - 40);
+        player.y = clamp(player.y + (my / len) * effSpeed * dt, 40, WORLD.height - 40);
         WorldArt.resolveWorldCollisions(player, 16, props, WORLD);
       }
     }
@@ -1465,6 +1574,22 @@
       ? dist(player.x, player.y, villageState.chest.x, villageState.chest.y) < 72
       : false;
     nearPortal = villageState ? dist(player.x, player.y, villageState.portal.x, villageState.portal.y) < 70 : false;
+    nearFountain = villageState ? dist(player.x, player.y, 680, WORLD.height / 2) < 92 : false;
+    nearSign = villageState && villageState.signpost ? dist(player.x, player.y, villageState.signpost.x, villageState.signpost.y) < 64 : false;
+    nearDoor = null;
+    if (villageState) {
+      const doors = [
+        { x: 565, y: 300, label: "Trainer's Sanctum", action: "trainer" },
+        { x: 900, y: 315, label: "Blacksmith's Forge", action: "blacksmith" },
+        { x: 905, y: 785, label: "Village Tavern", action: "innkeeper" }
+      ];
+      for (const dr of doors) {
+        if (dist(player.x, player.y, dr.x, dr.y) < 62) {
+          nearDoor = dr;
+          break;
+        }
+      }
+    }
     nearVillager = null;
     if (villageState) {
       for (const v of villageState.villagers) {
@@ -1485,6 +1610,9 @@
     if (nearChest) {
       interactPrompt.textContent = "Press F to open Supply Chest (+50g)";
       interactPrompt.classList.remove("hidden");
+    } else if (nearSign) {
+      interactPrompt.textContent = "Press F to read town notice";
+      interactPrompt.classList.remove("hidden");
     } else if (nearElder) {
       interactPrompt.textContent = `Press F to speak with ${villageState.elder.name}`;
       interactPrompt.classList.remove("hidden");
@@ -1498,6 +1626,12 @@
           ? "rest & buy potions at Innkeeper"
           : "view bounties & intel at Scout";
       interactPrompt.textContent = `Press F to ${hint}`;
+      interactPrompt.classList.remove("hidden");
+    } else if (nearDoor) {
+      interactPrompt.textContent = `Press F to enter ${nearDoor.label}`;
+      interactPrompt.classList.remove("hidden");
+    } else if (nearFountain) {
+      interactPrompt.textContent = "Press F to toss a coin in Fountain (10g • 10–20 min buff)";
       interactPrompt.classList.remove("hidden");
     } else {
       interactPrompt.classList.add("hidden");
@@ -1718,6 +1852,25 @@
         sortY: villageState.elder.y + 18,
         draw: () => CartoonSprites.drawElder(ctx, villageState.elder, faction, time, nearElder)
       });
+      if (villageState.signpost) {
+        drawables.push({
+          sortY: villageState.signpost.y + 18,
+          draw: () => WorldArt.drawSignpost(ctx, villageState.signpost, faction, time, nearSign)
+        });
+      }
+      if (villageState.pets) {
+        const dog = villageState.pets.dog;
+        drawables.push({
+          sortY: dog.y + 8,
+          draw: () => CartoonSprites.drawDog(ctx, dog.x, dog.y, faction.id, time)
+        });
+        villageState.pets.chickens.forEach((ch) => {
+          drawables.push({
+            sortY: ch.y + 6,
+            draw: () => CartoonSprites.drawChicken(ctx, ch.x, ch.y, faction.id, time, ch.seed)
+          });
+        });
+      }
       villageState.villagers.forEach((v) => {
         const vx = v.x + Math.sin(time * v.speed + v.phase) * v.range;
         const vel = Math.cos(time * v.speed + v.phase) * v.speed * v.range;
@@ -1835,7 +1988,61 @@
       ctx.restore();
     });
 
+    // Ambient village life (pollen/embers, butterflies/fireflies, birds)
+    if (villageState) {
+      WorldArt.drawVillageAtmosphere(ctx, WORLD, faction.id, time);
+
+      // Training Dummy Combo & Damage readout
+      if (dummyCombo > 0) {
+        const dum = enemies.find((e) => e.isDummy);
+        if (dum) {
+          ctx.save();
+          ctx.font = "bold 12px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#ffe270";
+          ctx.shadowColor = "#000";
+          ctx.shadowBlur = 5;
+          ctx.fillText(`Combo x${dummyCombo} • ${dummyComboDmg} dmg`, dum.x, dum.y - 54);
+          ctx.restore();
+        }
+      }
+
+      // Gentle floating wayfinding guide arrow toward next village milestone
+      let target = null;
+      if (!villageState.chest.opened) target = villageState.chest;
+      else if (hasTrainableAbility()) target = trainer;
+      else target = villageState.portal;
+      if (target) {
+        const dd = dist(player.x, player.y, target.x, target.y);
+        if (dd > 110) {
+          const ga = Math.atan2(target.y - player.y, target.x - player.x);
+          const ax = player.x + Math.cos(ga) * (46 + Math.sin(time * 5) * 4);
+          const ay = player.y + Math.sin(ga) * (46 + Math.sin(time * 5) * 4);
+          ctx.save();
+          ctx.translate(ax, ay);
+          ctx.rotate(ga);
+          ctx.fillStyle = "#ffe270";
+          ctx.strokeStyle = "#1c1310";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(9, 0);
+          ctx.lineTo(-6, -6);
+          ctx.lineTo(-3, 0);
+          ctx.lineTo(-6, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
     ctx.restore();
+
+    // Screen-space circular cartoon Mini-Map in bottom-right corner
+    if (villageState) {
+      WorldArt.drawMinimap(ctx, vw, vh, WORLD, props, villageState, trainer, player, faction, time);
+    }
   }
 
   function renderPrologue() {
@@ -2098,6 +2305,11 @@
         toast("Opened Supply Chest! +50g — Visit the Trainer to learn a new ability!");
         updateHUD();
         saveGame(false);
+      } else if (nearSign && villageState) {
+        const notes = getLoreNotes();
+        AudioSFX.click();
+        toast(notes[signIdx % notes.length]);
+        signIdx++;
       } else if (nearElder && villageState) {
         AudioSFX.click();
         toast(`${villageState.elder.name}: "${villageState.elder.quote}"`);
@@ -2105,6 +2317,11 @@
         openTrainer();
       } else if (nearVillager) {
         openNpcModal(nearVillager.role);
+      } else if (nearDoor) {
+        if (nearDoor.action === "trainer") openTrainer();
+        else openNpcModal(nearDoor.action);
+      } else if (nearFountain) {
+        applyFountainWish();
       } else if (hasTrainableAbility()) {
         openTrainer();
       } else {

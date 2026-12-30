@@ -1203,6 +1203,190 @@ const WorldArt = (() => {
     entity.y = Math.max(40, Math.min(world.height - 40, entity.y));
   }
 
+  // Carved Wooden Plaza Signpost / Lore Board
+  function drawSignpost(ctx, sp, faction, time, nearSign) {
+    const x = sp.x;
+    const y = sp.y;
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 8, 14, 0.32)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 18, 16, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Post
+    roundRectPath(ctx, x - 3.5, y - 22, 7, 40, 2);
+    fillStroke(ctx, "#664022", INK, 2.0);
+    // Notice board panel
+    roundRectPath(ctx, x - 19, y - 26, 38, 22, 3);
+    fillStroke(ctx, "#8f5c30", INK, 2.2);
+    // Pinned parchment note
+    roundRectPath(ctx, x - 12, y - 22, 24, 14, 2);
+    fillStroke(ctx, "#f5ead0", "#5e3e1e", 1.3);
+    ctx.strokeStyle = "#8a6d4b";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y - 18); ctx.lineTo(x + 8, y - 18);
+    ctx.moveTo(x - 8, y - 14); ctx.lineTo(x + 5, y - 14);
+    ctx.stroke();
+
+    if (nearSign) {
+      ctx.font = "bold 11px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fff4bd";
+      ctx.shadowColor = "#000";
+      ctx.shadowBlur = 4;
+      ctx.fillText("Press F to read", x, y - 33);
+    }
+    ctx.restore();
+  }
+
+  // Ambient drifting pollen/ash motes, butterflies/fireflies & passing silhouetted birds
+  function drawVillageAtmosphere(ctx, world, factionId, time) {
+    const isSun = factionId === "sunforged";
+    ctx.save();
+    // 1. Drifting sunlit pollen / glowing ember motes
+    for (let i = 0; i < 24; i++) {
+      const mx = ((rngHash(i * 11 + 1) * world.width) + time * (isSun ? 14 : 20)) % world.width;
+      const my = ((rngHash(i * 11 + 2) * world.height) - time * (isSun ? 8 : 26) + world.height * 4) % world.height;
+      const a = 0.25 + Math.sin(time * 3 + i) * 0.18;
+      ctx.fillStyle = isSun ? `rgba(255, 245, 180, ${a})` : `rgba(255, 145, 65, ${a})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, isSun ? 2.2 : 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. Fluttering butterflies (Sunforged) or glowing fireflies (Ashbound) near fountain plaza
+    for (let i = 0; i < 6; i++) {
+      const bx = 680 + Math.cos(time * (0.5 + i * 0.08) + i * 1.1) * (120 + (i % 3) * 55);
+      const by = world.height / 2 + Math.sin(time * (0.7 + i * 0.1) + i * 1.7) * (85 + (i % 2) * 50);
+      const flap = Math.abs(Math.sin(time * 14 + i));
+      if (isSun) {
+        ctx.fillStyle = i % 2 === 0 ? "#ffe26a" : "#9be8ff";
+        ctx.beginPath();
+        ctx.ellipse(bx - 3, by, 3.2 * flap + 0.8, 2.2, -0.3, 0, Math.PI * 2);
+        ctx.ellipse(bx + 3, by, 3.2 * flap + 0.8, 2.2, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = `rgba(255, 190, 80, ${0.4 + flap * 0.5})`;
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 3. Gentle silhouetted birds soaring overhead across the sanctuary
+    for (let i = 0; i < 3; i++) {
+      const bx = ((i * 580) + time * 42) % (world.width + 180) - 90;
+      const by = 180 + i * 240 + Math.sin(time * 1.5 + i) * 28;
+      const wf = Math.sin(time * 6 + i * 2) * 5;
+      ctx.strokeStyle = isSun ? "rgba(40, 32, 24, 0.35)" : "rgba(25, 16, 18, 0.48)";
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(bx - 10, by - wf);
+      ctx.quadraticCurveTo(bx - 4, by - 4, bx, by);
+      ctx.quadraticCurveTo(bx + 4, by - 4, bx + 10, by - wf);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Crisp Circular Cartoon Mini-Map (screen space, bottom-right corner)
+  function drawMinimap(ctx, vw, vh, world, props, villageState, trainer, player, faction, time) {
+    const r = 64;
+    const cx = vw - r - 20;
+    const cy = vh - r - 22;
+    const sx = (r * 1.75) / world.width;
+    const sy = (r * 1.75) / world.height;
+    const ox = cx - (world.width * sx) / 2;
+    const oy = cy - (world.height * sy) / 2;
+
+    ctx.save();
+    // Outer frame shadow
+    ctx.fillStyle = "rgba(8, 10, 18, 0.55)";
+    ctx.beginPath();
+    ctx.arc(cx, cy + 3, r + 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Clip inside circle
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = faction.id === "sunforged" ? "#344a30" : "#2b2126";
+    ctx.fill();
+    ctx.clip();
+
+    // Road stripe & plaza circle
+    const roadY = oy + (world.height / 2) * sy;
+    ctx.fillStyle = "rgba(220, 204, 168, 0.35)";
+    ctx.fillRect(ox + 100 * sx, roadY - 6, (world.width - 190) * sx, 12);
+    ctx.beginPath();
+    ctx.arc(ox + 680 * sx, roadY, 16, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Buildings & Fountain
+    for (const p of props) {
+      if (p.type === "building" || p.type === "cottage") {
+        ctx.fillStyle = faction.id === "sunforged" ? "#c25c42" : "#6e2e2a";
+        ctx.fillRect(ox + p.x * sx - 5, oy + p.y * sy - 4, 10, 8);
+      } else if (p.type === "fountain") {
+        ctx.fillStyle = faction.id === "sunforged" ? "#5ecff2" : "#ff8a3d";
+        ctx.beginPath();
+        ctx.arc(ox + p.x * sx, oy + p.y * sy, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Chest, Elder, Trainer, War-Gate icons
+    if (villageState) {
+      if (!villageState.chest.opened) {
+        ctx.fillStyle = "#ffe066";
+        ctx.fillRect(ox + villageState.chest.x * sx - 3, oy + villageState.chest.y * sy - 3, 6, 6);
+      }
+      ctx.fillStyle = "#69e0ff";
+      ctx.beginPath();
+      ctx.arc(ox + villageState.portal.x * sx, oy + villageState.portal.y * sy, 5 + Math.sin(time * 5) * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffe88a";
+      ctx.fillText("?", ox + villageState.elder.x * sx, oy + villageState.elder.y * sy);
+    }
+
+    if (trainer) {
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffd24d";
+      ctx.fillText("!", ox + trainer.x * sx, oy + trainer.y * sy);
+    }
+
+    // Player bright white-gold dot
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#141726";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(ox + player.x * sx, oy + player.y * sy, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Gold compass ring border
+    ctx.save();
+    ctx.strokeStyle = "#d4ad55";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.font = "bold 9px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f6d584";
+    ctx.fillText("N", cx, cy - r + 10);
+    ctx.restore();
+  }
+
   return {
     drawStorySlide,
     buildStageProps,
@@ -1211,6 +1395,9 @@ const WorldArt = (() => {
     drawSingleProp,
     drawChest,
     drawWarGate,
+    drawSignpost,
+    drawVillageAtmosphere,
+    drawMinimap,
     getPropSortY,
     resolveWorldCollisions
   };
