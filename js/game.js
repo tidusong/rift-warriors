@@ -19,6 +19,7 @@
   const hud = document.getElementById("hud");
   const trainerOverlay = document.getElementById("trainerOverlay");
   const spellbookOverlay = document.getElementById("spellbookOverlay");
+  const npcOverlay = document.getElementById("npcOverlay");
   const endOverlay = document.getElementById("endOverlay");
   const bossBarWrap = document.getElementById("bossBarWrap");
   const interactPrompt = document.getElementById("interactPrompt");
@@ -72,6 +73,8 @@
   let nearElder = false;
   let nearChest = false;
   let nearPortal = false;
+  let nearVillager = null;
+  let activeNpcRole = null;
   let villageState = null;
   let trainer = { x: 220, y: WORLD.height / 2 - 110 };
   let hoveredSide = "sunforged";
@@ -107,9 +110,35 @@
       dashVx: 0,
       dashVy: 0,
       invuln: 0,
+      weaponTier: 0,
+      armorTier: 0,
+      potions: 1,
+      dummyHits: 0,
+      bountyDummyClaimed: false,
+      bountyVanguardAccepted: false,
+      bountyVanguardClaimed: false,
       ranks,
       cooldowns
     };
+  }
+
+  const WEAPON_UPGRADES = [
+    { cost: 35, bonus: 8, label: "Tempered Steel", desc: "Sharpen your blade for +8 basic attack damage." },
+    { cost: 75, bonus: 14, label: "Runed Edge", desc: "Inlay battle runes for +14 more attack damage." },
+    { cost: 130, bonus: 22, label: "Masterwork Relic", desc: "Forge a legendary edge for +22 more attack damage." }
+  ];
+  const ARMOR_UPGRADES = [
+    { cost: 35, bonus: 35, label: "Reinforced Plate", desc: "Add riveted guards for +35 Max HP." },
+    { cost: 70, bonus: 55, label: "Sanctified Mail", desc: "Fortify your cuirass for +55 more Max HP." },
+    { cost: 120, bonus: 85, label: "Warlord's Aegis", desc: "Masterwork armor for +85 more Max HP." }
+  ];
+  const POTION_COST = 25;
+  const MAX_POTIONS = 5;
+
+  function getWeaponBonus() {
+    let total = 0;
+    for (let i = 0; i < player.weaponTier; i++) total += WEAPON_UPGRADES[i].bonus;
+    return total;
   }
 
   // Helpers
@@ -376,6 +405,21 @@
       });
       bar.appendChild(slot);
     });
+
+    // Healing Potion slot (H) — restock at the Innkeeper!
+    const potSlot = document.createElement("div");
+    potSlot.className = "slot" + (player.potions <= 0 ? " locked" : "");
+    potSlot.dataset.ab = "potion";
+    potSlot.title = `Healing Potion (${player.potions}/${MAX_POTIONS}) — Press H to drink • Buy at Innkeeper`;
+    potSlot.innerHTML = `
+      <span class="slot-key">H</span>
+      <span class="slot-icon">🧪</span>
+      <span class="slot-rank" id="potCount">x${player.potions}</span>
+    `;
+    potSlot.addEventListener("click", () => {
+      if (mode === "play") usePotion();
+    });
+    bar.appendChild(potSlot);
   }
 
   function updateHUD() {
@@ -557,7 +601,293 @@
   function closeModals() {
     trainerOverlay.classList.remove("active");
     spellbookOverlay.classList.remove("active");
+    if (npcOverlay) npcOverlay.classList.remove("active");
+    activeNpcRole = null;
     if (mode === "paused") mode = "play";
+  }
+
+  function usePotion() {
+    if (player.potions <= 0) {
+      toast("No Healing Potions left! Visit the Innkeeper to buy more.");
+      return;
+    }
+    if (player.hp >= player.maxHp) {
+      addFloater(player.x, player.y - 34, "Full HP", "#9ef0b0", 13);
+      return;
+    }
+    player.potions--;
+    const healAmt = Math.round(player.maxHp * 0.55);
+    player.hp = Math.min(player.maxHp, player.hp + healAmt);
+    AudioSFX.heal();
+    spawnParticles(player.x, player.y, "#6ef08d", 16, 140, 0.55);
+    addFloater(player.x, player.y - 38, `+${healAmt} HP`, "#6ef08d", 16);
+    toast(`Drank Healing Potion (+${healAmt} HP). ${player.potions} left.`);
+    buildActionBar();
+    updateHUD();
+  }
+
+  // VILLAGE NPC MODALS (Blacksmith / Innkeeper / Scout)
+  function openNpcModal(role) {
+    if (!faction || !npcOverlay) return;
+    AudioSFX.click();
+    activeNpcRole = role;
+    mode = "paused";
+    renderNpcModal();
+    npcOverlay.classList.add("active");
+  }
+
+  function renderNpcModal() {
+    if (!activeNpcRole || !faction) return;
+    document.getElementById("npcGold").textContent = player.gold;
+    const kicker = document.getElementById("npcKicker");
+    const title = document.getElementById("npcTitle");
+    const quote = document.getElementById("npcQuote");
+    const list = document.getElementById("npcList");
+    list.innerHTML = "";
+    const isSun = faction.id === "sunforged";
+
+    if (activeNpcRole === "blacksmith") {
+      kicker.textContent = "Village Forge";
+      title.textContent = "Blacksmith";
+      quote.textContent = isSun
+        ? `"Good steel keeps a knight breathing. Bring me coin and I'll temper your gear."`
+        : `"Obsidian needs heat and gold. Let me forge your weapon and plate stronger."`;
+
+      // Weapon Upgrade row
+      const wMax = player.weaponTier >= WEAPON_UPGRADES.length;
+      const wNext = wMax ? null : WEAPON_UPGRADES[player.weaponTier];
+      const wCanBuy = wNext && player.gold >= wNext.cost;
+      const wRow = document.createElement("div");
+      wRow.className = "ability-row" + (wMax ? " maxed" : "");
+      wRow.innerHTML = `
+        <div class="ability-icon-box">⚔️</div>
+        <div>
+          <div class="ability-title-row">
+            <span class="ability-name">${wMax ? "Weapon Mastered" : wNext.label}</span>
+            <span class="rank-pill">Tier ${player.weaponTier} / ${WEAPON_UPGRADES.length}</span>
+          </div>
+          <div class="ability-desc">${wMax ? "Your weapon is forged to perfection." : wNext.desc}</div>
+          <div class="ability-stats">Current Bonus: +${getWeaponBonus()} Basic Attack Damage</div>
+        </div>
+        <div class="train-action">
+          ${wMax ? `<span class="req-text ok">✓ Maxed</span>` : `
+            <span class="req-text ${wCanBuy ? "ok" : ""}">${wNext.cost}g</span>
+            <button class="btn ${wCanBuy ? "btn-gold" : "btn-ghost"}" style="padding:7px 14px;font-size:12px;" ${wCanBuy ? "" : "disabled"}>Forge</button>
+          `}
+        </div>
+      `;
+      if (!wMax && wCanBuy) {
+        wRow.querySelector("button").addEventListener("click", () => {
+          player.gold -= wNext.cost;
+          player.weaponTier++;
+          AudioSFX.train();
+          spawnParticles(player.x, player.y, "#ffb347", 18, 170, 0.55);
+          toast(`Forged ${wNext.label}! (+${wNext.bonus} Basic Attack Damage)`);
+          renderNpcModal();
+          updateHUD();
+        });
+      }
+      list.appendChild(wRow);
+
+      // Armor Upgrade row
+      const aMax = player.armorTier >= ARMOR_UPGRADES.length;
+      const aNext = aMax ? null : ARMOR_UPGRADES[player.armorTier];
+      const aCanBuy = aNext && player.gold >= aNext.cost;
+      const aRow = document.createElement("div");
+      aRow.className = "ability-row" + (aMax ? " maxed" : "");
+      aRow.innerHTML = `
+        <div class="ability-icon-box">🛡️</div>
+        <div>
+          <div class="ability-title-row">
+            <span class="ability-name">${aMax ? "Armor Mastered" : aNext.label}</span>
+            <span class="rank-pill">Tier ${player.armorTier} / ${ARMOR_UPGRADES.length}</span>
+          </div>
+          <div class="ability-desc">${aMax ? "Your armor is reinforced to perfection." : aNext.desc}</div>
+          <div class="ability-stats">Current Max HP: ${player.maxHp}</div>
+        </div>
+        <div class="train-action">
+          ${aMax ? `<span class="req-text ok">✓ Maxed</span>` : `
+            <span class="req-text ${aCanBuy ? "ok" : ""}">${aNext.cost}g</span>
+            <button class="btn ${aCanBuy ? "btn-gold" : "btn-ghost"}" style="padding:7px 14px;font-size:12px;" ${aCanBuy ? "" : "disabled"}>Reinforce</button>
+          `}
+        </div>
+      `;
+      if (!aMax && aCanBuy) {
+        aRow.querySelector("button").addEventListener("click", () => {
+          player.gold -= aNext.cost;
+          player.armorTier++;
+          player.maxHp += aNext.bonus;
+          player.hp = Math.min(player.maxHp, player.hp + aNext.bonus);
+          AudioSFX.train();
+          spawnParticles(player.x, player.y, "#7be8ff", 18, 170, 0.55);
+          toast(`Forged ${aNext.label}! (+${aNext.bonus} Max HP)`);
+          renderNpcModal();
+          updateHUD();
+        });
+      }
+      list.appendChild(aRow);
+    } else if (activeNpcRole === "innkeeper") {
+      kicker.textContent = "Village Tavern";
+      title.textContent = "Innkeeper";
+      quote.textContent = `"Pull up a stool, champion! Warm stew restores the body, and potions save lives on the battlefield."`;
+
+      // Free Rest & Feast
+      const needsRest = player.hp < player.maxHp || player.energy < player.maxEnergy;
+      const restRow = document.createElement("div");
+      restRow.className = "ability-row" + (!needsRest ? " maxed" : "");
+      restRow.innerHTML = `
+        <div class="ability-icon-box">🍲</div>
+        <div>
+          <div class="ability-title-row">
+            <span class="ability-name">Rest &amp; Warm Meal</span>
+            <span class="rank-pill">Free</span>
+          </div>
+          <div class="ability-desc">Restore 100% of your Health and Energy right here in the sanctuary.</div>
+          <div class="ability-stats">HP: ${Math.ceil(player.hp)}/${player.maxHp} • Energy: ${Math.floor(player.energy)}/${player.maxEnergy}</div>
+        </div>
+        <div class="train-action">
+          <button class="btn ${needsRest ? "btn-gold" : "btn-ghost"}" style="padding:7px 14px;font-size:12px;" ${needsRest ? "" : "disabled"}>
+            ${needsRest ? "Rest" : "Full"}
+          </button>
+        </div>
+      `;
+      if (needsRest) {
+        restRow.querySelector("button").addEventListener("click", () => {
+          player.hp = player.maxHp;
+          player.energy = player.maxEnergy;
+          AudioSFX.heal();
+          spawnParticles(player.x, player.y, "#6ef08d", 16, 130, 0.5);
+          toast("Rested at the Inn! Health & Energy fully restored.");
+          renderNpcModal();
+          updateHUD();
+        });
+      }
+      list.appendChild(restRow);
+
+      // Buy Healing Potion (Press H in combat)
+      const potFull = player.potions >= MAX_POTIONS;
+      const potCanBuy = !potFull && player.gold >= POTION_COST;
+      const potRow = document.createElement("div");
+      potRow.className = "ability-row" + (potFull ? " maxed" : "");
+      potRow.innerHTML = `
+        <div class="ability-icon-box">🧪</div>
+        <div>
+          <div class="ability-title-row">
+            <span class="ability-name">Healing Potion</span>
+            <span class="rank-pill">Carried: ${player.potions} / ${MAX_POTIONS}</span>
+          </div>
+          <div class="ability-desc">Press <strong>H</strong> anytime in battle to restore 55% Max HP immediately.</div>
+          <div class="ability-stats">Heals ${Math.round(player.maxHp * 0.55)} HP per potion</div>
+        </div>
+        <div class="train-action">
+          ${potFull ? `<span class="req-text ok">✓ Full</span>` : `
+            <span class="req-text ${potCanBuy ? "ok" : ""}">${POTION_COST}g</span>
+            <button class="btn ${potCanBuy ? "btn-gold" : "btn-ghost"}" style="padding:7px 14px;font-size:12px;" ${potCanBuy ? "" : "disabled"}>Buy</button>
+          `}
+        </div>
+      `;
+      if (potCanBuy) {
+        potRow.querySelector("button").addEventListener("click", () => {
+          player.gold -= POTION_COST;
+          player.potions++;
+          AudioSFX.coin();
+          toast(`Bought a Healing Potion! (${player.potions}/${MAX_POTIONS}) — Press H in combat.`);
+          buildActionBar();
+          renderNpcModal();
+          updateHUD();
+        });
+      }
+      list.appendChild(potRow);
+    } else if (activeNpcRole === "scout") {
+      kicker.textContent = "Scout's Dispatch";
+      title.textContent = "Scout";
+      quote.textContent = `"I've tracked the enemy past the War-Gate. Finish these bounties for bonus gold before you confront their leader."`;
+
+      // Bounty 1: Training Warmup (hit Training Dummy 5 times)
+      const dDone = player.dummyHits >= 5;
+      const dRow = document.createElement("div");
+      dRow.className = "ability-row" + (player.bountyDummyClaimed ? " maxed" : "");
+      dRow.innerHTML = `
+        <div class="ability-icon-box">🎯</div>
+        <div>
+          <div class="ability-title-row">
+            <span class="ability-name">Bounty: Warmup Strike</span>
+            <span class="rank-pill">${Math.min(5, player.dummyHits)} / 5 Hits</span>
+          </div>
+          <div class="ability-desc">Test your blade on the village Training Dummy 5 times, then claim your pay.</div>
+          <div class="ability-stats">Reward: +40g</div>
+        </div>
+        <div class="train-action">
+          ${player.bountyDummyClaimed ? `<span class="req-text ok">✓ Claimed</span>` : `
+            <button class="btn ${dDone ? "btn-gold" : "btn-ghost"}" style="padding:7px 14px;font-size:12px;" ${dDone ? "" : "disabled"}>
+              ${dDone ? "Claim 40g" : "In Progress"}
+            </button>
+          `}
+        </div>
+      `;
+      if (!player.bountyDummyClaimed && dDone) {
+        dRow.querySelector("button").addEventListener("click", () => {
+          player.bountyDummyClaimed = true;
+          player.gold += 40;
+          AudioSFX.coin();
+          spawnParticles(player.x, player.y, "#ffd65c", 18, 160, 0.55);
+          toast("Bounty Complete! +40g from the Scout.");
+          renderNpcModal();
+          updateHUD();
+        });
+      }
+      list.appendChild(dRow);
+
+      // Bounty 2: Vanguard Hunter (auto-paid in combat upon 5 kills!)
+      const vRow = document.createElement("div");
+      vRow.className = "ability-row" + (player.bountyVanguardClaimed ? " maxed" : "");
+      vRow.innerHTML = `
+        <div class="ability-icon-box">📜</div>
+        <div>
+          <div class="ability-title-row">
+            <span class="ability-name">Bounty: Clear the Vanguard</span>
+            <span class="rank-pill">${player.bountyVanguardClaimed ? "Done" : player.bountyVanguardAccepted ? "Active" : "Available"}</span>
+          </div>
+          <div class="ability-desc">Accept this contract to earn an automatic +85g bonus once you defeat 5 enemies past the War-Gate.</div>
+          <div class="ability-stats">Reward: +85g (auto-delivered on completion)</div>
+        </div>
+        <div class="train-action">
+          ${player.bountyVanguardClaimed ? `<span class="req-text ok">✓ Paid</span>` : player.bountyVanguardAccepted ? `<span class="req-text ok">Accepted</span>` : `
+            <button class="btn btn-gold" style="padding:7px 14px;font-size:12px;">Accept</button>
+          `}
+        </div>
+      `;
+      if (!player.bountyVanguardAccepted && !player.bountyVanguardClaimed) {
+        vRow.querySelector("button").addEventListener("click", () => {
+          player.bountyVanguardAccepted = true;
+          AudioSFX.train();
+          toast("Bounty Accepted! Defeat 5 enemies past the War-Gate for +85g.");
+          renderNpcModal();
+        });
+      }
+      list.appendChild(vRow);
+
+      // Campaign Intel card
+      const bossStage = faction.stages[3];
+      const intelRow = document.createElement("div");
+      intelRow.className = "ability-row";
+      intelRow.innerHTML = `
+        <div class="ability-icon-box">🗺️</div>
+        <div>
+          <div class="ability-title-row">
+            <span class="ability-name">Campaign Intel</span>
+            <span class="rank-pill">3 Stages</span>
+          </div>
+          <div class="ability-desc">
+            1) ${faction.stages[1].name} (5 foes) •
+            2) ${faction.stages[2].name} (8 foes) •
+            3) <strong>${bossStage.boss.name}</strong> (${bossStage.boss.hp} HP, AoE shockwave!)
+          </div>
+        </div>
+        <div class="train-action"><span class="req-text">Intel</span></div>
+      `;
+      list.appendChild(intelRow);
+    }
   }
 
   // COMBAT & ABILITIES
@@ -567,7 +897,7 @@
     AudioSFX.swing();
     const ang = player.angle;
     const range = 74;
-    const dmg = 16 + (player.level - 1) * 5;
+    const dmg = 16 + (player.level - 1) * 5 + getWeaponBonus();
     effects.push({ type: "arc", x: player.x, y: player.y, angle: ang, range, spread: 1.0, color: faction.secondary, life: 0.16, maxLife: 0.16 });
     let hitAny = false;
     enemies.forEach((e) => {
@@ -713,7 +1043,11 @@
     addFloater(e.x + (Math.random() - 0.5) * 18, e.y - e.r - 6, isCrit ? `${dmg}!` : `${dmg}`, isCrit ? "#ffe169" : "#fff", isCrit ? 19 : 14);
     spawnParticles(e.x, e.y, e.color, isCrit ? 10 : 5, 130, 0.35);
     if (e.isDummy) {
+      player.dummyHits++;
       e.hp = e.maxHp;
+      if (player.dummyHits === 5 && !player.bountyDummyClaimed) {
+        toast("Scout Bounty Ready! Talk to the Scout to claim +40g.");
+      }
       return;
     }
     if (e.hp <= 0) handleEnemyDeath(e);
@@ -725,6 +1059,12 @@
     enemies.splice(idx, 1);
     totalKills++;
     if (!e.isBoss) killsThisStage++;
+    if (player.bountyVanguardAccepted && !player.bountyVanguardClaimed && totalKills >= 5) {
+      player.bountyVanguardClaimed = true;
+      player.gold += 85;
+      AudioSFX.coin();
+      toast("Scout Bounty Complete! +85g Vanguard bonus earned!");
+    }
     const xpGain = e.isBoss ? 140 : 24 + stageIdx * 10;
     const goldGain = e.isBoss ? 120 : 14 + Math.floor(Math.random() * 10) + stageIdx * 5;
     gainXP(xpGain);
@@ -884,6 +1224,16 @@
       ? dist(player.x, player.y, villageState.chest.x, villageState.chest.y) < 72
       : false;
     nearPortal = villageState ? dist(player.x, player.y, villageState.portal.x, villageState.portal.y) < 70 : false;
+    nearVillager = null;
+    if (villageState) {
+      for (const v of villageState.villagers) {
+        const vx = v.x + Math.sin(time * v.speed + v.phase) * v.range;
+        if (dist(player.x, player.y, vx, v.y) < 78) {
+          nearVillager = v;
+          break;
+        }
+      }
+    }
 
     if (nearPortal) {
       AudioSFX.horn();
@@ -899,6 +1249,14 @@
       interactPrompt.classList.remove("hidden");
     } else if (nearTrainer) {
       interactPrompt.textContent = `Press F to train with ${faction.trainer.name}`;
+      interactPrompt.classList.remove("hidden");
+    } else if (nearVillager) {
+      const hint = nearVillager.role === "blacksmith"
+        ? "upgrade gear at Blacksmith"
+        : nearVillager.role === "innkeeper"
+          ? "rest & buy potions at Innkeeper"
+          : "view bounties & intel at Scout";
+      interactPrompt.textContent = `Press F to ${hint}`;
       interactPrompt.classList.remove("hidden");
     } else {
       interactPrompt.classList.add("hidden");
@@ -1365,6 +1723,7 @@
   document.getElementById("btnCloseTrainer").addEventListener("click", closeModals);
   document.getElementById("btnOpenSpellbook").addEventListener("click", openSpellbook);
   document.getElementById("btnCloseSpellbook").addEventListener("click", closeModals);
+  document.getElementById("btnCloseNpc").addEventListener("click", closeModals);
   document.getElementById("btnNextStage").addEventListener("click", () => {
     if (stageIdx < faction.stages.length - 1) loadStage(stageIdx + 1);
   });
@@ -1414,11 +1773,17 @@
       } else if (nearElder && villageState) {
         AudioSFX.click();
         toast(`${villageState.elder.name}: "${villageState.elder.quote}"`);
-      } else if (nearTrainer || hasTrainableAbility()) {
+      } else if (nearTrainer) {
+        openTrainer();
+      } else if (nearVillager) {
+        openNpcModal(nearVillager.role);
+      } else if (hasTrainableAbility()) {
         openTrainer();
       } else {
-        toast(`Walk to ${faction.trainer.name} to train abilities!`);
+        toast(`Walk to ${faction.trainer.name} or a village NPC to interact!`);
       }
+    } else if (k === "h") {
+      usePotion();
     } else if (k === "k") {
       openSpellbook();
     } else {
