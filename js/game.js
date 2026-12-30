@@ -265,25 +265,27 @@
 
     if (sc.isVillage) {
       stageCleared = true; // Player can march to Stage 1 whenever ready!
-      trainer = { x: 520, y: WORLD.height / 2 - 110 };
+      player.x = 220;
+      player.y = WORLD.height / 2;
+      trainer = { x: 565, y: 355 };
       props = WorldArt.buildStageProps(WORLD.width, WORLD.height, stageIdx, faction.id, true);
       villageState = {
-        elder: { x: 430, y: WORLD.height / 2 + 80, name: sc.elderName, quote: sc.elderQuote },
-        chest: { x: 680, y: WORLD.height / 2 + 135, opened: false },
-        portal: { x: WORLD.width - 170, y: WORLD.height / 2 },
+        elder: { x: 415, y: 565, name: sc.elderName, quote: sc.elderQuote },
+        chest: { x: 680, y: 615, opened: false },
+        portal: { x: WORLD.width - 185, y: WORLD.height / 2 },
         villagers: [
-          { x: 580, y: WORLD.height / 2 - 140, range: 44, speed: 0.7, phase: 0.2, tunic: faction.id === "sunforged" ? "#547aa8" : "#7a4438", name: "Blacksmith" },
-          { x: 840, y: WORLD.height / 2 + 110, range: 52, speed: 0.6, phase: 1.9, tunic: faction.id === "sunforged" ? "#6b9448" : "#5c4a5c", name: "Innkeeper" },
-          { x: 880, y: WORLD.height / 2 - 115, range: 38, speed: 0.85, phase: 3.1, tunic: faction.id === "sunforged" ? "#a86b3a" : "#8a5a32", name: "Scout" }
+          { x: 885, y: 360, range: 40, speed: 0.65, phase: 0.2, role: "blacksmith", tunic: faction.id === "sunforged" ? "#4e73a3" : "#7a4438", name: "Blacksmith" },
+          { x: 895, y: 605, range: 48, speed: 0.6, phase: 1.9, role: "innkeeper", tunic: faction.id === "sunforged" ? "#5d9448" : "#614861", name: "Innkeeper" },
+          { x: 1210, y: 445, range: 44, speed: 0.85, phase: 3.1, role: "scout", tunic: faction.id === "sunforged" ? "#a86b3a" : "#8a5230", name: "Scout" }
         ]
       };
-      // Spawn an attackable Wooden Training Dummy in the square!
+      // Spawn an attackable Cartoon Straw Training Dummy in the Smithy yard!
       enemies.push({
         isDummy: true,
         isBoss: false,
         name: "Training Dummy",
-        x: 920,
-        y: WORLD.height / 2,
+        x: 1005,
+        y: 465,
         r: 22,
         hp: 9999,
         maxHp: 9999,
@@ -329,6 +331,7 @@
           spawnEnemy(ex, ey, sc, false);
         }
       }
+      enemies.forEach((e) => WorldArt.resolveWorldCollisions(e, e.r * 0.85, props, WORLD));
     }
     buildActionBar();
     updateHUD();
@@ -634,6 +637,7 @@
           const pa = Math.atan2(e.y - player.y, e.x - player.x);
           e.x = clamp(e.x + Math.cos(pa) * 44, 40, WORLD.width - 40);
           e.y = clamp(e.y + Math.sin(pa) * 44, 40, WORLD.height - 40);
+          if (!e.isDummy) WorldArt.resolveWorldCollisions(e, e.r * 0.85, props, WORLD);
         }
       });
       shake = Math.max(shake, 7);
@@ -835,11 +839,14 @@
       if (player.cooldowns[k] > 0) player.cooldowns[k] = Math.max(0, player.cooldowns[k] - dt);
     });
 
-    // Movement
+    // Movement & 2.5D solid building/fountain/tree collision
+    player.isMoving = false;
     if (player.dashTimer > 0) {
       player.dashTimer -= dt;
+      player.isMoving = true;
       player.x = clamp(player.x + player.dashVx * dt, 40, WORLD.width - 40);
       player.y = clamp(player.y + player.dashVy * dt, 40, WORLD.height - 40);
+      WorldArt.resolveWorldCollisions(player, 16, props, WORLD);
       enemies.forEach((e) => {
         if (dist(player.x, player.y, e.x, e.y) < player.r + e.r + 12 && e.hitFlash <= 0) {
           damageEnemy(e, player.dashDmg || 40, true);
@@ -852,9 +859,11 @@
       if (keys["a"] || keys["arrowleft"]) mx -= 1;
       if (keys["d"] || keys["arrowright"]) mx += 1;
       if (mx !== 0 || my !== 0) {
+        player.isMoving = true;
         const len = Math.hypot(mx, my);
         player.x = clamp(player.x + (mx / len) * player.speed * dt, 40, WORLD.width - 40);
         player.y = clamp(player.y + (my / len) * player.speed * dt, 40, WORLD.height - 40);
+        WorldArt.resolveWorldCollisions(player, 16, props, WORLD);
       }
     }
 
@@ -908,6 +917,7 @@
       if (d > e.r + player.r + 6) {
         e.x = clamp(e.x + Math.cos(a) * e.speed * dt, 40, WORLD.width - 40);
         e.y = clamp(e.y + Math.sin(a) * e.speed * dt, 40, WORLD.height - 40);
+        WorldArt.resolveWorldCollisions(e, e.r * 0.85, props, WORLD);
       } else if (e.atkCd <= 0) {
         e.atkCd = e.isBoss ? 1.1 : 1.05;
         damagePlayer(e.dmg);
@@ -1063,9 +1073,8 @@
     ctx.translate(-camX + sx, -camY + sy);
 
     WorldArt.drawGround(ctx, WORLD, camX, camY, vw, vh, sc, time);
-    WorldArt.drawProps(ctx, props, faction.primary, faction.accent, time);
 
-    // Consecration zones
+    // Consecration floor zones (flat beneath characters & buildings)
     zones.forEach((z) => {
       ctx.save();
       ctx.globalAlpha = Math.min(0.42, z.life * 0.25);
@@ -1079,112 +1088,76 @@
       ctx.restore();
     });
 
-    // Gold coins
+    // 2.5D Y-Sorted Draw Queue: Buildings, Trees, Fountain, NPCs, Enemies & Hero!
+    const drawables = [];
+
+    props.forEach((p) => {
+      drawables.push({
+        sortY: WorldArt.getPropSortY(p),
+        draw: () => WorldArt.drawSingleProp(ctx, p, faction.primary, faction.accent, time)
+      });
+    });
+
     pickups.forEach((g) => {
-      const bob = Math.sin(time * 6 + g.x) * 3;
-      ctx.fillStyle = "#ffd65c";
-      ctx.beginPath();
-      ctx.arc(g.x, g.y + bob, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#a36d12";
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      drawables.push({
+        sortY: g.y + 8,
+        draw: () => CartoonSprites.drawCoin(ctx, g, time)
+      });
     });
 
-    // Village NPCs, Elder, Chest, and War-Gate Portal
     if (villageState) {
-      WorldArt.drawVillageEntities(ctx, villageState, faction, time, nearElder, nearPortal, nearChest);
+      drawables.push({
+        sortY: villageState.chest.y + 12,
+        draw: () => WorldArt.drawChest(ctx, villageState.chest, time, nearChest)
+      });
+      drawables.push({
+        sortY: villageState.portal.y + 24,
+        draw: () => WorldArt.drawWarGate(ctx, villageState.portal, faction, time, nearPortal)
+      });
+      drawables.push({
+        sortY: villageState.elder.y + 18,
+        draw: () => CartoonSprites.drawElder(ctx, villageState.elder, faction, time, nearElder)
+      });
+      villageState.villagers.forEach((v) => {
+        const vx = v.x + Math.sin(time * v.speed + v.phase) * v.range;
+        const vel = Math.cos(time * v.speed + v.phase) * v.speed * v.range;
+        const facing = vel >= -0.01 ? 1 : -1;
+        const vMoving = Math.abs(vel) > 3.5;
+        drawables.push({
+          sortY: v.y + 17,
+          draw: () => CartoonSprites.drawVillagerNPC(ctx, v, vx, v.y, facing, vMoving, faction, time)
+        });
+      });
     }
 
-    // Trainer NPC
-    WorldArt.drawTrainer(ctx, trainer, faction, time, hasTrainableAbility(), nearTrainer);
+    drawables.push({
+      sortY: trainer.y + 19,
+      draw: () => CartoonSprites.drawTrainerNPC(ctx, trainer, faction, time, hasTrainableAbility(), nearTrainer)
+    });
 
-    // Totems
     totems.forEach((t) => {
-      ctx.fillStyle = "#2b1b17";
-      ctx.fillRect(t.x - 10, t.y - 16, 20, 30);
-      ctx.strokeStyle = faction.primary;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(t.x - 10, t.y - 16, 20, 30);
-      ctx.font = "18px serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("🔥", t.x, t.y - 12);
+      drawables.push({
+        sortY: t.y + 15,
+        draw: () => CartoonSprites.drawTotem(ctx, t, faction, time)
+      });
     });
 
-    // Enemies
     enemies.forEach((e) => {
-      ctx.fillStyle = "rgba(0,0,0,0.38)";
-      ctx.beginPath();
-      ctx.ellipse(e.x, e.y + e.r * 0.85, e.r * 0.9, e.r * 0.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : e.color;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = e.isBoss ? "#ffe28a" : "#1f1412";
-      ctx.lineWidth = e.isBoss ? 4 : 2.5;
-      ctx.stroke();
-
-      ctx.font = e.isBoss ? "26px serif" : "15px serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(e.isDummy ? "🎯" : e.isBoss ? "👑" : "⚔", e.x, e.y);
-
-      // Mini HP bar (or label on Training Dummy)
-      if (e.isDummy) {
-        ctx.font = "bold 10px Segoe UI, sans-serif";
-        ctx.fillStyle = "#ffe89e";
-        ctx.fillText("Training Dummy", e.x, e.y - e.r - 10);
-      } else if (!e.isBoss) {
-        const bw = 38;
-        ctx.fillStyle = "rgba(0,0,0,0.65)";
-        ctx.fillRect(e.x - bw / 2, e.y - e.r - 12, bw, 6);
-        ctx.fillStyle = "#e04646";
-        ctx.fillRect(e.x - bw / 2, e.y - e.r - 12, bw * Math.max(0, e.hp / e.maxHp), 6);
-      }
+      drawables.push({
+        sortY: e.y + (e.isBoss ? 26 : 18),
+        draw: () => CartoonSprites.drawEnemy(ctx, e, player, faction, time)
+      });
     });
 
-    // Player
-    ctx.fillStyle = "rgba(0,0,0,0.42)";
-    ctx.beginPath();
-    ctx.ellipse(player.x, player.y + 18, 20, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
+    drawables.push({
+      sortY: player.y + 19,
+      draw: () => CartoonSprites.drawHero(ctx, player, faction, time, !!player.isMoving)
+    });
 
-    if (player.shield > 0) {
-      ctx.save();
-      ctx.strokeStyle = faction.secondary;
-      ctx.lineWidth = 3;
-      ctx.globalAlpha = 0.65;
-      ctx.beginPath();
-      ctx.arc(player.x, player.y, player.r + 9, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+    drawables.sort((a, b) => a.sortY - b.sortY);
+    for (let i = 0; i < drawables.length; i++) {
+      drawables[i].draw();
     }
-
-    ctx.fillStyle = faction.id === "sunforged" ? "#f4cc5e" : "#40221d";
-    ctx.beginPath();
-    ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = faction.secondary;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    // Weapon direction indicator
-    const wx = player.x + Math.cos(player.angle) * 26;
-    const wy = player.y + Math.sin(player.angle) * 26;
-    ctx.strokeStyle = faction.secondary;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(player.x + Math.cos(player.angle) * 14, player.y + Math.sin(player.angle) * 14);
-    ctx.lineTo(wx + Math.cos(player.angle) * 10, wy + Math.sin(player.angle) * 10);
-    ctx.stroke();
-
-    ctx.font = "18px serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(faction.crest, player.x, player.y);
 
     // Projectiles
     projectiles.forEach((p) => {
@@ -1284,34 +1257,34 @@
     ctx.lineWidth = 4;
     ctx.strokeRect(0, cy - 85, vw, 170);
 
-    // King Aurelian
+    // King Aurelian (Cartoon Solar Monarch)
     ctx.save();
     ctx.globalAlpha = prologuePhase === 0 ? 1 : Math.max(0.25, 1 - (prologueTimer - 2.2) * 0.45);
-    ctx.fillStyle = "#f2c14e";
-    ctx.beginPath();
-    ctx.arc(cx - spread, cy, 34, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.font = "30px serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("👑", cx - spread, cy);
+    CartoonSprites.drawBoss(
+      ctx,
+      { x: cx - spread, y: cy, hitFlash: 0 },
+      { x: cx + spread, y: cy },
+      FACTIONS.ashbound,
+      time
+    );
     ctx.font = "bold 14px Georgia, serif";
+    ctx.textAlign = "center";
     ctx.fillStyle = "#ffe89e";
     ctx.fillText("King Aurelian", cx - spread, cy + 54);
     ctx.restore();
 
-    // King Vaelgor
+    // King Vaelgor (Cartoon Volcanic Monarch)
     ctx.save();
     ctx.globalAlpha = prologuePhase === 0 ? 1 : Math.max(0.25, 1 - (prologueTimer - 2.2) * 0.45);
-    ctx.fillStyle = "#f05a32";
-    ctx.beginPath();
-    ctx.arc(cx + spread, cy, 34, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.font = "30px serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("👑", cx + spread, cy);
+    CartoonSprites.drawBoss(
+      ctx,
+      { x: cx + spread, y: cy, hitFlash: 0 },
+      { x: cx - spread, y: cy },
+      FACTIONS.sunforged,
+      time
+    );
     ctx.font = "bold 14px Georgia, serif";
+    ctx.textAlign = "center";
     ctx.fillStyle = "#ffbaa0";
     ctx.fillText("King Vaelgor", cx + spread, cy + 54);
     ctx.restore();

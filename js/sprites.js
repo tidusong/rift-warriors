@@ -1,0 +1,1249 @@
+// Rift Warriors — Crisp Fantasy Cartoon Character & Creature Renderer
+// Bold ink outlines, cel-shaded colors, blinking eyes, walking legs, capes, and animated weapons
+
+const CartoonSprites = (() => {
+  const INK = "#1b1210";
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function fillStroke(ctx, fill, stroke = INK, lw = 2.2) {
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke && lw > 0) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lw;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+  }
+
+  function drawShadow(ctx, x, y, rx, ry, alpha = 0.34) {
+    ctx.save();
+    ctx.fillStyle = `rgba(10, 8, 14, ${alpha})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function isBlinking(time, seed = 0) {
+    const cycle = (time * 0.85 + seed * 1.73) % 4.2;
+    return cycle > 4.03;
+  }
+
+  // Expressive cartoon eyes (supports friendly, heroic, wise, fierce, glowing)
+  function drawEyes(ctx, ox, oy, time, seed, style = "friendly", glowColor = null) {
+    const blink = isBlinking(time, seed);
+    ctx.save();
+    if (blink && style !== "glowing") {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(ox - 5.5, oy); ctx.lineTo(ox - 1.8, oy);
+      ctx.moveTo(ox + 1.8, oy); ctx.lineTo(ox + 5.5, oy);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (style === "glowing") {
+      ctx.fillStyle = glowColor || "#ffae38";
+      ctx.shadowColor = glowColor || "#ff6a00";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.ellipse(ox - 3.6, oy, 2.5, 1.8, 0.18, 0, Math.PI * 2);
+      ctx.ellipse(ox + 3.6, oy, 2.5, 1.8, -0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#fff7cc";
+      ctx.beginPath();
+      ctx.arc(ox - 3.6, oy, 1.0, 0, Math.PI * 2);
+      ctx.arc(ox + 3.6, oy, 1.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // White sclera + dark pupil + bright catchlight
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(ox - 3.6, oy, 2.4, 2.7, 0, 0, Math.PI * 2);
+    ctx.ellipse(ox + 3.6, oy, 2.4, 2.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#201512";
+    ctx.beginPath();
+    ctx.arc(ox - 3.3, oy + 0.2, 1.55, 0, Math.PI * 2);
+    ctx.arc(ox + 3.9, oy + 0.2, 1.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(ox - 3.9, oy - 0.6, 0.65, 0, Math.PI * 2);
+    ctx.arc(ox + 3.3, oy - 0.6, 0.65, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eyebrows
+    if (style === "fierce" || style === "heroic") {
+      ctx.strokeStyle = style === "fierce" ? "#261310" : "#5c3b1e";
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = "round";
+      const tilt = style === "fierce" ? 1.8 : 1.0;
+      ctx.beginPath();
+      ctx.moveTo(ox - 6.2, oy - 3.8 - tilt * 0.4);
+      ctx.lineTo(ox - 1.5, oy - 2.4 + tilt * 0.3);
+      ctx.moveTo(ox + 6.2, oy - 3.8 - tilt * 0.4);
+      ctx.lineTo(ox + 1.5, oy - 2.4 + tilt * 0.3);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Cartoon walking boots & legs
+  function drawBoots(ctx, footY, spread, stride, bootColor, legColor, scale = 1) {
+    const lSwing = Math.sin(stride) * 4.5 * scale;
+    const rSwing = -lSwing;
+    const lLift = Math.max(0, -Math.cos(stride)) * 2.5 * scale;
+    const rLift = Math.max(0, Math.cos(stride)) * 2.5 * scale;
+
+    for (const side of [-1, 1]) {
+      const sx = side * spread + (side < 0 ? lSwing : rSwing);
+      const sy = footY - (side < 0 ? lLift : rLift);
+      // Leg
+      ctx.fillStyle = legColor;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      roundRectPath(ctx, sx - 3.5 * scale, sy - 11 * scale, 7 * scale, 9 * scale, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      // Rounded cartoon boot
+      roundRectPath(ctx, sx - 4.5 * scale, sy - 4.5 * scale, 10 * scale, 5.5 * scale, 2.8);
+      fillStroke(ctx, bootColor, INK, 2);
+    }
+  }
+
+  // =========================================================================
+  // 1. PLAYABLE HERO (Sunforged Dawn Champion & Ashbound Ember Warlord)
+  // =========================================================================
+  function drawHero(ctx, player, faction, time, isMoving) {
+    const isSun = faction.id === "sunforged";
+    const x = player.x;
+    const y = player.y;
+    const facing = Math.cos(player.angle) >= 0 ? 1 : -1;
+    const stride = isMoving ? time * 12 : 0;
+    const bob = isMoving ? Math.abs(Math.sin(stride)) * 2.5 : Math.sin(time * 3.2) * 1.3;
+
+    // Ground shadow
+    drawShadow(ctx, x, y + 19, 21, 8.5, 0.4);
+
+    // Radiant Ward / Shield Bubble
+    if (player.shield > 0) {
+      ctx.save();
+      const pulse = 1 + Math.sin(time * 6) * 0.04;
+      const sg = ctx.createRadialGradient(x, y - 4, 8, x, y - 4, 34 * pulse);
+      sg.addColorStop(0, "rgba(255, 245, 190, 0.05)");
+      sg.addColorStop(0.75, isSun ? "rgba(255, 224, 120, 0.28)" : "rgba(255, 120, 60, 0.28)");
+      sg.addColorStop(1, "rgba(255, 240, 170, 0)");
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(x, y - 4, 34 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = faction.secondary;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = -time * 24;
+      ctx.beginPath();
+      ctx.arc(x, y - 4, 29 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(x, y - bob);
+
+    // Billowing hero cape behind body
+    ctx.save();
+    ctx.scale(facing, 1);
+    const capeWave = Math.sin(time * (isMoving ? 10 : 4.2)) * (isMoving ? 6 : 3);
+    ctx.beginPath();
+    ctx.moveTo(-7, -10);
+    ctx.quadraticCurveTo(-22, 2 + capeWave * 0.4, -24 + capeWave, 16);
+    ctx.lineTo(-7 + capeWave * 0.5, 17);
+    ctx.quadraticCurveTo(-4, 5, -2, -8);
+    ctx.closePath();
+    fillStroke(ctx, isSun ? "#b8292f" : "#5e1914", INK, 2.2);
+    // Cape gold/ember trim
+    ctx.strokeStyle = isSun ? "#ffd86b" : "#ff7b3d";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-22 + capeWave, 15);
+    ctx.lineTo(-8 + capeWave * 0.5, 16);
+    ctx.stroke();
+    ctx.restore();
+
+    // Boots & legs
+    drawBoots(
+      ctx,
+      19 + bob * 0.35,
+      6.5,
+      stride,
+      isSun ? "#8c6229" : "#2b1d1b",
+      isSun ? "#3d5582" : "#3b2825",
+      1.0
+    );
+
+    ctx.save();
+    ctx.scale(facing, 1);
+
+    // Armored torso & surcoat
+    roundRectPath(ctx, -12, -9, 24, 21, 6);
+    fillStroke(ctx, isSun ? "#e8ecf5" : "#362c30", INK, 2.3);
+
+    // Tabard / chestplate center
+    ctx.beginPath();
+    ctx.moveTo(-7, -8);
+    ctx.lineTo(7, -8);
+    ctx.lineTo(5.5, 12);
+    ctx.lineTo(-5.5, 12);
+    ctx.closePath();
+    fillStroke(ctx, isSun ? "#2f579c" : "#7a2018", INK, 1.8);
+
+    // Chest emblem (Golden Sun / Molten Core)
+    if (isSun) {
+      ctx.fillStyle = "#ffd659";
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = "#ff8533";
+      ctx.shadowColor = "#ff5500";
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.moveTo(0, -4.5);
+      ctx.lineTo(3.8, 0);
+      ctx.lineTo(0, 4.5);
+      ctx.lineTo(-3.8, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    // Belt & buckle
+    ctx.fillStyle = "#4a301d";
+    ctx.fillRect(-11, 6, 22, 4);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(-11, 6, 22, 4);
+    ctx.fillStyle = "#ffd257";
+    ctx.fillRect(-2.8, 5.5, 5.6, 5);
+
+    // Shoulder pauldrons
+    for (const sx of [-12.5, 12.5]) {
+      ctx.beginPath();
+      ctx.arc(sx, -5.5, 6.2, Math.PI * 0.85, Math.PI * 2.15);
+      ctx.closePath();
+      fillStroke(ctx, isSun ? "#f5c84c" : "#4f3f45", INK, 2.1);
+      if (!isSun) {
+        // Ashbound shoulder spike
+        ctx.beginPath();
+        ctx.moveTo(sx + (sx < 0 ? -2 : 2), -10);
+        ctx.lineTo(sx + (sx < 0 ? -6 : 6), -16);
+        ctx.lineTo(sx + (sx < 0 ? 2 : -2), -10);
+        ctx.closePath();
+        fillStroke(ctx, "#d95a2b", INK, 1.7);
+      }
+    }
+
+    // Off-hand shield on back/front hip
+    ctx.save();
+    ctx.translate(-12, 2);
+    if (isSun) {
+      // Golden Sunforged kite shield
+      ctx.beginPath();
+      ctx.moveTo(-6, -8);
+      ctx.lineTo(6, -8);
+      ctx.lineTo(5, 3);
+      ctx.lineTo(0, 10);
+      ctx.lineTo(-5, 3);
+      ctx.closePath();
+      fillStroke(ctx, "#f5c84c", INK, 2.1);
+      ctx.fillStyle = "#2f579c";
+      ctx.beginPath();
+      ctx.arc(0, -1, 3.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Spiked obsidian buckler
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+      fillStroke(ctx, "#3d2f33", INK, 2.1);
+      ctx.fillStyle = "#ff6d33";
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Cartoon Head & Helmet
+    if (isSun) {
+      // Warm face under open-faced paladin winged helm
+      ctx.beginPath();
+      ctx.arc(1, -18, 10.5, 0, Math.PI * 2);
+      fillStroke(ctx, "#f6d2b2", INK, 2.2);
+
+      drawEyes(ctx, 2.5, -17.2, time, 0.3, "heroic");
+
+      // Golden-steel paladin helm dome & cheekguards
+      ctx.beginPath();
+      ctx.arc(0.5, -20, 11.2, Math.PI * 0.96, Math.PI * 2.08);
+      ctx.lineTo(11, -14);
+      ctx.lineTo(8, -14);
+      ctx.lineTo(7, -20);
+      ctx.lineTo(-4, -20);
+      ctx.lineTo(-6, -12);
+      ctx.lineTo(-10.8, -13);
+      ctx.closePath();
+      fillStroke(ctx, "#dce3f0", INK, 2.2);
+
+      // Golden crown crest & mini helm wings
+      ctx.beginPath();
+      ctx.moveTo(-2, -31);
+      ctx.lineTo(1, -37);
+      ctx.lineTo(4, -31);
+      ctx.closePath();
+      fillStroke(ctx, "#ffd24d", INK, 1.8);
+
+      // Side feather wing on helm
+      ctx.beginPath();
+      ctx.moveTo(-9, -22);
+      ctx.lineTo(-18, -29);
+      ctx.lineTo(-15, -22);
+      ctx.lineTo(-19, -19);
+      ctx.lineTo(-9, -17);
+      ctx.closePath();
+      fillStroke(ctx, "#ffe17d", INK, 1.8);
+    } else {
+      // Ashbound horned obsidian warhelm + glowing ember eyes
+      ctx.beginPath();
+      ctx.arc(0.5, -18.5, 11, 0, Math.PI * 2);
+      fillStroke(ctx, "#2e2428", INK, 2.3);
+
+      // Faceplate visor opening
+      roundRectPath(ctx, -4, -21, 12.5, 6.8, 2.5);
+      fillStroke(ctx, "#140d0f", "#594347", 1.4);
+      drawEyes(ctx, 2.4, -17.6, time, 0.7, "glowing", "#ff842b");
+
+      // Curved volcanic horns
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * 7, -25);
+        ctx.quadraticCurveTo(side * 17, -29, side * 15, -38);
+        ctx.quadraticCurveTo(side * 10, -32, side * 3, -28);
+        ctx.closePath();
+        fillStroke(ctx, "#d9cbb8", INK, 2.0);
+      }
+      // Fiery plume
+      ctx.beginPath();
+      ctx.moveTo(-2, -29);
+      ctx.quadraticCurveTo(-8, -39, -14, -34);
+      ctx.quadraticCurveTo(-8, -29, -3, -27);
+      ctx.closePath();
+      fillStroke(ctx, "#ff5c2b", INK, 1.8);
+    }
+
+    ctx.restore(); // undo facing flip so weapon aims at true cursor angle!
+
+    // Animated Weapon Aimed at Cursor (with snappy swing arc on attack!)
+    const swingProg = player.attackCd > 0 ? player.attackCd / 0.34 : 0;
+    const swingOffset = swingProg > 0 ? Math.sin(swingProg * Math.PI) * 1.35 * facing : 0;
+    const wepAngle = player.angle + swingOffset;
+
+    ctx.save();
+    ctx.translate(Math.cos(player.angle) * 6, -1 + Math.sin(player.angle) * 4);
+    ctx.rotate(wepAngle);
+
+    if (isSun) {
+      // Radiant Sunforged Greatsword
+      // Guard & hilt
+      ctx.fillStyle = "#6e4423";
+      ctx.fillRect(2, -2, 7, 4);
+      // Blade
+      ctx.beginPath();
+      ctx.moveTo(10, -3.6);
+      ctx.lineTo(31, -2.4);
+      ctx.lineTo(37, 0);
+      ctx.lineTo(31, 2.4);
+      ctx.lineTo(10, 3.6);
+      ctx.closePath();
+      fillStroke(ctx, "#fff6d6", INK, 2.0);
+      // Golden fuller & crossguard
+      ctx.fillStyle = "#f5c445";
+      ctx.fillRect(11, -1.2, 18, 2.4);
+      roundRectPath(ctx, 7.5, -7.5, 4.2, 15, 2);
+      fillStroke(ctx, "#ffd24d", INK, 1.8);
+    } else {
+      // Ashbound Molten Obsidian Battleaxe
+      roundRectPath(ctx, 2, -2.2, 28, 4.4, 2);
+      fillStroke(ctx, "#5c3422", INK, 1.9);
+      // Double-crescent volcanic axe head
+      ctx.beginPath();
+      ctx.moveTo(19, -2);
+      ctx.quadraticCurveTo(25, -14, 34, -10);
+      ctx.quadraticCurveTo(37, 0, 34, 10);
+      ctx.quadraticCurveTo(25, 14, 19, 2);
+      ctx.closePath();
+      fillStroke(ctx, "#3d3236", INK, 2.1);
+      // Glowing molten edge
+      ctx.strokeStyle = "#ff7733";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(32.5, -9);
+      ctx.quadraticCurveTo(35.5, 0, 32.5, 9);
+      ctx.stroke();
+    }
+    // Cartoon armoured gauntlet gripping hilt
+    ctx.beginPath();
+    ctx.arc(5, 0, 4.2, 0, Math.PI * 2);
+    fillStroke(ctx, isSun ? "#f5c84c" : "#57464b", INK, 1.8);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 2. FRIENDLY VILLAGE TOWNSFOLK (Blacksmith, Innkeeper, Scout)
+  // =========================================================================
+  function drawVillagerNPC(ctx, v, vx, vy, facing, isMoving, faction, time) {
+    const isSun = faction.id === "sunforged";
+    const role = (v.role || v.name || "").toLowerCase();
+    const stride = isMoving ? time * 8.5 + v.phase : 0;
+    const bob = isMoving ? Math.abs(Math.sin(stride)) * 2.2 : Math.sin(time * 2.8 + v.phase) * 1.1;
+
+    drawShadow(ctx, vx, vy + 17, 15, 6.5, 0.32);
+
+    ctx.save();
+    ctx.translate(vx, vy - bob);
+
+    // Legs & boots
+    drawBoots(ctx, 17 + bob * 0.3, 5, stride, "#543520", "#3a3330", 0.88);
+
+    ctx.save();
+    ctx.scale(facing, 1);
+
+    // Role back cloak (Scout)
+    if (role.includes("scout")) {
+      const sway = Math.sin(time * 4 + v.phase) * 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-5, -9);
+      ctx.lineTo(-17 + sway, 12);
+      ctx.lineTo(-4 + sway * 0.5, 13);
+      ctx.closePath();
+      fillStroke(ctx, isSun ? "#3d6b35" : "#592822", INK, 2);
+    }
+
+    // Tunic / torso
+    roundRectPath(ctx, -10.5, -8, 21, 18.5, 5.5);
+    fillStroke(ctx, v.tunic, INK, 2.1);
+
+    if (role.includes("blacksmith")) {
+      // Heavy leather smithing apron
+      roundRectPath(ctx, -7.5, -5, 15, 15.5, 3);
+      fillStroke(ctx, "#6e4124", INK, 1.8);
+    } else if (role.includes("innkeeper")) {
+      // Cream waist apron & vest buttons
+      ctx.beginPath();
+      ctx.moveTo(-7.5, 1);
+      ctx.lineTo(7.5, 1);
+      ctx.lineTo(8.5, 10.5);
+      ctx.lineTo(-8.5, 10.5);
+      ctx.closePath();
+      fillStroke(ctx, "#f5ead6", INK, 1.7);
+    } else {
+      // Leather cross-strap
+      ctx.strokeStyle = "#54331d";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-8, -7);
+      ctx.lineTo(8, 8);
+      ctx.stroke();
+    }
+
+    // Cartoon Head
+    const skin = isSun ? "#f5cfa8" : "#e3bfa4";
+    ctx.beginPath();
+    ctx.arc(0.5, -16.5, 9.8, 0, Math.PI * 2);
+    fillStroke(ctx, skin, INK, 2.1);
+
+    // Rosy friendly cheeks & smile
+    ctx.fillStyle = "rgba(235, 110, 95, 0.38)";
+    ctx.beginPath();
+    ctx.ellipse(-3.5, -14.2, 2.2, 1.3, 0, 0, Math.PI * 2);
+    ctx.ellipse(5.8, -14.2, 2.2, 1.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    drawEyes(ctx, 1.6, -16.8, time, v.phase, "friendly");
+
+    ctx.strokeStyle = "#5c3428";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(1.8, -13.6, 2.6, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+
+    // Hair, Beard, or Hood + Held Role Tool!
+    if (role.includes("blacksmith")) {
+      // Full smith beard + red/leather sweatband
+      ctx.beginPath();
+      ctx.arc(1, -12, 8.2, 0.1, Math.PI - 0.1);
+      ctx.closePath();
+      fillStroke(ctx, isSun ? "#6b3e23" : "#291f21", INK, 1.8);
+      // Hair & headband
+      ctx.beginPath();
+      ctx.arc(0, -18.5, 10.1, Math.PI, Math.PI * 2);
+      fillStroke(ctx, isSun ? "#6b3e23" : "#291f21", INK, 1.9);
+      ctx.fillStyle = isSun ? "#d94e34" : "#ff7738";
+      ctx.fillRect(-9.8, -21.5, 19.6, 3.2);
+
+      // Held iron blacksmith hammer
+      const hBob = Math.sin(time * 4 + v.phase) * 0.18;
+      ctx.save();
+      ctx.translate(10, 1);
+      ctx.rotate(-0.35 + hBob);
+      roundRectPath(ctx, -1.8, -12, 3.6, 16, 1.5);
+      fillStroke(ctx, "#784a27", INK, 1.7);
+      roundRectPath(ctx, -6.5, -16, 13, 6.5, 2);
+      fillStroke(ctx, "#7d848f", INK, 1.9);
+      ctx.restore();
+    } else if (role.includes("innkeeper")) {
+      // Curly cheerful hair / bun
+      ctx.beginPath();
+      ctx.arc(0, -18.8, 10.2, Math.PI * 0.92, Math.PI * 2.08);
+      fillStroke(ctx, isSun ? "#b86b2b" : "#4a2a38", INK, 2.0);
+      ctx.beginPath();
+      ctx.arc(-7, -25, 4.5, 0, Math.PI * 2);
+      fillStroke(ctx, isSun ? "#b86b2b" : "#4a2a38", INK, 1.8);
+
+      // Held wooden frothy ale mug!
+      ctx.save();
+      ctx.translate(11.5, 0);
+      roundRectPath(ctx, -4, -4, 8, 9.5, 2);
+      fillStroke(ctx, "#b87835", INK, 1.8);
+      // Foam head
+      ctx.beginPath();
+      ctx.arc(-1.5, -4.5, 2.8, 0, Math.PI * 2);
+      ctx.arc(2, -4.2, 2.5, 0, Math.PI * 2);
+      fillStroke(ctx, "#fffdf5", INK, 1.4);
+      ctx.restore();
+    } else {
+      // Ranger Scout pointed hood + feather + curved bow
+      ctx.beginPath();
+      ctx.moveTo(-11, -15);
+      ctx.quadraticCurveTo(-10, -29, 3, -27);
+      ctx.lineTo(10, -19);
+      ctx.quadraticCurveTo(0, -23, -8, -14);
+      ctx.closePath();
+      fillStroke(ctx, isSun ? "#3d6b35" : "#612a22", INK, 2.0);
+      // Feather in cap
+      ctx.beginPath();
+      ctx.moveTo(-4, -26);
+      ctx.quadraticCurveTo(-13, -34, -16, -28);
+      ctx.quadraticCurveTo(-10, -25, -4, -24);
+      fillStroke(ctx, isSun ? "#ffd454" : "#ff7e42", INK, 1.5);
+      // Curved wooden bow in hand
+      ctx.save();
+      ctx.translate(10, -1);
+      ctx.strokeStyle = "#824f26";
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(-3, 0, 11, -1.1, 1.1);
+      ctx.stroke();
+      ctx.strokeStyle = "#e8e2d5";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(2, -9.8);
+      ctx.lineTo(2, 9.8);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Little cartoon hands
+    ctx.beginPath();
+    ctx.arc(-10.5, 2, 3.1, 0, Math.PI * 2);
+    ctx.arc(10, 2, 3.1, 0, Math.PI * 2);
+    fillStroke(ctx, skin, INK, 1.6);
+
+    ctx.restore();
+    ctx.restore();
+
+    // Crisp cartoon nameplate pill
+    ctx.save();
+    ctx.font = "bold 10.5px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(12, 10, 18, 0.62)";
+    const tw = ctx.measureText(v.name).width + 12;
+    roundRectPath(ctx, vx - tw / 2, vy - 41 - bob, tw, 15, 7);
+    ctx.fill();
+    ctx.fillStyle = "#f2eadc";
+    ctx.fillText(v.name, vx, vy - 30 - bob);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 3. VILLAGE ELDER (Elder Rowan / Elder Ashra)
+  // =========================================================================
+  function drawElder(ctx, elder, faction, time, isNear) {
+    const isSun = faction.id === "sunforged";
+    const x = elder.x;
+    const y = elder.y;
+    const bob = Math.sin(time * 2.5) * 1.4;
+
+    // Sanctuary ground ring
+    ctx.save();
+    ctx.strokeStyle = isNear ? "#fff099" : "#ffd25a";
+    ctx.lineWidth = isNear ? 3 : 2;
+    ctx.globalAlpha = 0.42 + Math.sin(time * 3.2) * 0.18;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 16, 34, 15, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    drawShadow(ctx, x, y + 18, 17, 7, 0.36);
+
+    ctx.save();
+    ctx.translate(x, y - bob);
+
+    // Flowing Elder robes (bell-shaped cartoon robe)
+    ctx.beginPath();
+    ctx.moveTo(-9, -9);
+    ctx.lineTo(9, -9);
+    ctx.lineTo(15, 18);
+    ctx.quadraticCurveTo(0, 21, -15, 18);
+    ctx.closePath();
+    fillStroke(ctx, isSun ? "#8c2b2b" : "#432d52", INK, 2.3);
+
+    // Gold / ember stole down center of robe
+    ctx.beginPath();
+    ctx.moveTo(-4, -8);
+    ctx.lineTo(4, -8);
+    ctx.lineTo(5.5, 18.5);
+    ctx.lineTo(-5.5, 18.5);
+    ctx.closePath();
+    fillStroke(ctx, isSun ? "#f5cb5c" : "#ff7e47", INK, 1.7);
+
+    // Head
+    const skin = isSun ? "#f5cfa8" : "#dec0ad";
+    ctx.beginPath();
+    ctx.arc(0, -17.5, 10, 0, Math.PI * 2);
+    fillStroke(ctx, skin, INK, 2.1);
+
+    drawEyes(ctx, 0.8, -17.5, time, 2.1, "friendly");
+
+    // Long braided silver/white sage beard & bushy brows
+    ctx.fillStyle = "#ede9e1";
+    ctx.fillRect(-5.5, -21.5, 4.5, 1.8);
+    ctx.fillRect(1.8, -21.5, 4.5, 1.8);
+
+    ctx.beginPath();
+    ctx.moveTo(-7.5, -13.5);
+    ctx.quadraticCurveTo(-9, 1, 0, 7);
+    ctx.quadraticCurveTo(9, 1, 7.5, -13.5);
+    ctx.quadraticCurveTo(0, -11, -7.5, -13.5);
+    ctx.closePath();
+    fillStroke(ctx, "#f0ece4", INK, 1.9);
+
+    // Pointed Sage Hat / Hood
+    ctx.beginPath();
+    ctx.ellipse(0, -24, 14.5, 4.2, 0, 0, Math.PI * 2);
+    fillStroke(ctx, isSun ? "#6e2020" : "#301f3d", INK, 2.0);
+    ctx.beginPath();
+    ctx.moveTo(-10, -24.5);
+    ctx.quadraticCurveTo(-2, -41, 6, -39);
+    ctx.lineTo(9.5, -24.5);
+    ctx.closePath();
+    fillStroke(ctx, isSun ? "#8c2b2b" : "#432d52", INK, 2.0);
+
+    // Gnarled wooden staff with floating glowing crystal orb!
+    ctx.save();
+    ctx.translate(15, 2);
+    roundRectPath(ctx, -2, -26, 4, 42, 2);
+    fillStroke(ctx, "#6b4223", INK, 2.0);
+    const orbPulse = 4.6 + Math.sin(time * 5) * 0.7;
+    ctx.fillStyle = isSun ? "#ffe680" : "#ff7e42";
+    ctx.shadowColor = isSun ? "#ffbe2e" : "#ff4500";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(0, -30, orbPulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+
+    // Floating golden ? quest icon & nameplate
+    const qBob = Math.sin(time * 4) * 3.5;
+    ctx.save();
+    ctx.font = "bold 23px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffe26a";
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.5;
+    ctx.strokeText("?", x, y - 56 + qBob);
+    ctx.fillText("?", x, y - 56 + qBob);
+
+    ctx.font = "bold 11.5px 'Segoe UI', sans-serif";
+    const tw = ctx.measureText(elder.name).width + 14;
+    ctx.fillStyle = "rgba(12, 10, 18, 0.72)";
+    roundRectPath(ctx, x - tw / 2, y - 50, tw, 16, 8);
+    ctx.fill();
+    ctx.fillStyle = "#ffe89e";
+    ctx.fillText(elder.name, x, y - 38);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 4. ABILITY TRAINER (Master Halden / Warden Korr)
+  // =========================================================================
+  function drawTrainerNPC(ctx, trainer, faction, time, canTrainNew, isNear) {
+    const isSun = faction.id === "sunforged";
+    const x = trainer.x;
+    const y = trainer.y;
+    const bob = Math.sin(time * 2.8 + 1) * 1.5;
+
+    // Glowing rune training circle on ground
+    ctx.save();
+    ctx.strokeStyle = isNear ? "#fff099" : faction.primary;
+    ctx.lineWidth = isNear ? 3 : 2.2;
+    ctx.globalAlpha = 0.48 + Math.sin(time * 3) * 0.18;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 17, 38, 17, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    drawShadow(ctx, x, y + 19, 19, 8, 0.38);
+
+    ctx.save();
+    ctx.translate(x, y - bob);
+
+    // Mantle cape
+    ctx.beginPath();
+    ctx.moveTo(-12, -10);
+    ctx.lineTo(-19, 16);
+    ctx.lineTo(19, 16);
+    ctx.lineTo(12, -10);
+    ctx.closePath();
+    fillStroke(ctx, isSun ? "#29467a" : "#591b16", INK, 2.2);
+
+    drawBoots(ctx, 18, 6, 0, "#4a2f1b", "#2a2426", 0.95);
+
+    // Battle-mentor armored robe
+    roundRectPath(ctx, -12, -9, 24, 21, 6);
+    fillStroke(ctx, isSun ? "#3b5994" : "#4a221d", INK, 2.3);
+
+    // Ornate gold / ember trim V-collar
+    ctx.beginPath();
+    ctx.moveTo(-11, -8);
+    ctx.lineTo(0, 6);
+    ctx.lineTo(11, -8);
+    ctx.strokeStyle = faction.primary;
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+
+    // Pauldrons
+    for (const sx of [-13, 13]) {
+      ctx.beginPath();
+      ctx.arc(sx, -6, 6.2, Math.PI * 0.85, Math.PI * 2.15);
+      ctx.closePath();
+      fillStroke(ctx, faction.primary, INK, 2.1);
+    }
+
+    // Head
+    ctx.beginPath();
+    ctx.arc(0, -18, 10.2, 0, Math.PI * 2);
+    fillStroke(ctx, isSun ? "#f2c8a2" : "#cfa893", INK, 2.1);
+
+    drawEyes(ctx, 0.6, -18, time, 3.4, isSun ? "heroic" : "glowing", "#ff9436");
+
+    // Hair & circlet crown
+    ctx.beginPath();
+    ctx.arc(0, -20.2, 10.5, Math.PI * 0.95, Math.PI * 2.05);
+    fillStroke(ctx, isSun ? "#d9cfc1" : "#241b1e", INK, 2.0);
+    // Circlet headband
+    ctx.strokeStyle = faction.primary;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-9.5, -21);
+    ctx.quadraticCurveTo(0, -24, 9.5, -21);
+    ctx.stroke();
+
+    // Floating open glowing Spell Tome in front-right hand!
+    const tomeY = -3 + Math.sin(time * 4.5) * 2.4;
+    ctx.save();
+    ctx.translate(17, tomeY);
+    ctx.fillStyle = faction.glow;
+    ctx.beginPath();
+    ctx.arc(0, -2, 11, 0, Math.PI * 2);
+    ctx.fill();
+    // Book covers & open pages
+    ctx.beginPath();
+    ctx.moveTo(0, 3);
+    ctx.lineTo(-9, 0);
+    ctx.lineTo(-8, -7);
+    ctx.lineTo(0, -4);
+    ctx.lineTo(8, -7);
+    ctx.lineTo(9, 0);
+    ctx.closePath();
+    fillStroke(ctx, "#fff5db", INK, 1.8);
+    ctx.strokeStyle = faction.primary;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.lineTo(0, 3);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+
+    // Floating ! when new rank trainable, or ✦ sparkle
+    const iBob = Math.sin(time * 4.2) * 4;
+    ctx.save();
+    ctx.textAlign = "center";
+    if (canTrainNew) {
+      ctx.font = "bold 25px Georgia, serif";
+      ctx.fillStyle = "#ffe26a";
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.strokeText("!", x, y - 54 + iBob);
+      ctx.fillText("!", x, y - 54 + iBob);
+    } else {
+      ctx.font = "bold 16px Georgia, serif";
+      ctx.fillStyle = faction.secondary;
+      ctx.fillText("✦", x, y - 51 + iBob);
+    }
+
+    // Nameplate & guild tag
+    ctx.font = "bold 12px 'Segoe UI', sans-serif";
+    const tw = ctx.measureText(faction.trainer.name).width + 14;
+    ctx.fillStyle = "rgba(12, 10, 18, 0.74)";
+    roundRectPath(ctx, x - tw / 2, y - 47, tw, 16, 8);
+    ctx.fill();
+    ctx.fillStyle = "#ffe89e";
+    ctx.fillText(faction.trainer.name, x, y - 35);
+
+    ctx.font = "bold 10px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#dfd5c3";
+    ctx.fillText("<Ability Trainer>", x, y + 34);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 5. STRAW & TIMBER TRAINING DUMMY (wobbles when struck!)
+  // =========================================================================
+  function drawDummy(ctx, e, time) {
+    const x = e.x;
+    const y = e.y;
+    const wobble = e.hitFlash > 0 ? Math.sin(e.hitFlash * 75) * 0.28 : Math.sin(time * 1.8) * 0.02;
+
+    drawShadow(ctx, x, y + 20, 18, 7.5, 0.34);
+
+    ctx.save();
+    ctx.translate(x, y + 18);
+    ctx.rotate(wobble);
+
+    // Central wooden stake post
+    roundRectPath(ctx, -3.5, -42, 7, 44, 2.5);
+    fillStroke(ctx, "#6e4726", INK, 2.1);
+
+    // Horizontal wooden crossbar arms + straw tufts
+    roundRectPath(ctx, -22, -31, 44, 6.5, 2.5);
+    fillStroke(ctx, "#85562e", INK, 2.0);
+    ctx.strokeStyle = "#e8c464";
+    ctx.lineWidth = 2.2;
+    for (const sx of [-22, 22]) {
+      const dir = sx < 0 ? -1 : 1;
+      ctx.beginPath();
+      ctx.moveTo(sx, -29); ctx.lineTo(sx + dir * 5, -32);
+      ctx.moveTo(sx, -27); ctx.lineTo(sx + dir * 6, -26);
+      ctx.stroke();
+    }
+
+    // Burlap stuffed straw torso
+    roundRectPath(ctx, -12, -35, 24, 24, 7);
+    fillStroke(ctx, e.hitFlash > 0 ? "#fff2cf" : "#c99b5b", INK, 2.2);
+
+    // Painted red & white bullseye target on chest
+    ctx.beginPath();
+    ctx.arc(0, -23, 7.5, 0, Math.PI * 2);
+    fillStroke(ctx, "#d93b3b", INK, 1.5);
+    ctx.fillStyle = "#fff5e4";
+    ctx.beginPath();
+    ctx.arc(0, -23, 4.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#d93b3b";
+    ctx.beginPath();
+    ctx.arc(0, -23, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tilted burlap dummy head with stitched X eyes
+    ctx.save();
+    ctx.translate(0, -44);
+    ctx.rotate(0.08);
+    ctx.beginPath();
+    ctx.arc(0, 0, 9.2, 0, Math.PI * 2);
+    fillStroke(ctx, e.hitFlash > 0 ? "#ffffff" : "#d9ae72", INK, 2.1);
+    ctx.strokeStyle = "#3b2514";
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(-5, -3); ctx.lineTo(-2, 0);
+    ctx.moveTo(-2, -3); ctx.lineTo(-5, 0);
+    ctx.moveTo(2, -3); ctx.lineTo(5, 0);
+    ctx.moveTo(5, -3); ctx.lineTo(2, 0);
+    // Stitched mouth
+    ctx.moveTo(-4, 4); ctx.lineTo(4, 4);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+
+    // Label
+    ctx.save();
+    ctx.font = "bold 10.5px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffe89e";
+    ctx.shadowColor = "#000";
+    ctx.shadowBlur = 4;
+    ctx.fillText("Training Dummy", x, y - 36);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 6. BATTLE ENEMIES & FINAL BOSSES (Stages 1–3)
+  // =========================================================================
+  function drawEnemy(ctx, e, player, faction, time) {
+    if (e.isDummy) {
+      drawDummy(ctx, e, time);
+      return;
+    }
+    if (e.isBoss) {
+      drawBoss(ctx, e, player, faction, time);
+      return;
+    }
+
+    // Enemy belongs to the RIVAL civilization!
+    const enemyIsAsh = faction.id === "sunforged";
+    const x = e.x;
+    const y = e.y;
+    const facing = player.x >= x ? 1 : -1;
+    const isHeavy = e.r >= 19 || (e.name && /brute|knight|guard/i.test(e.name));
+    const sc = isHeavy ? 1.08 : 0.94;
+    const stride = time * 10 + (x * 0.05);
+    const bob = Math.abs(Math.sin(stride)) * 2.2;
+    const flash = e.hitFlash > 0;
+
+    drawShadow(ctx, x, y + 17 * sc, 16 * sc, 6.8 * sc, 0.36);
+
+    ctx.save();
+    ctx.translate(x, y - bob);
+    ctx.scale(sc, sc);
+
+    drawBoots(ctx, 17, 5.5, stride, "#2e1f1c", "#3d2e2b", 0.92);
+
+    ctx.save();
+    ctx.scale(facing, 1);
+
+    // Torso armor
+    roundRectPath(ctx, -11, -8.5, 22, 19, 5.5);
+    fillStroke(
+      ctx,
+      flash ? "#ffffff" : enemyIsAsh ? (isHeavy ? "#4a2420" : "#782b22") : (isHeavy ? "#d8dfed" : "#c79a3b"),
+      INK,
+      2.2
+    );
+
+    // Belt & chest strap
+    ctx.fillStyle = flash ? "#fff" : enemyIsAsh ? "#ff6833" : "#2f538f";
+    ctx.fillRect(-8, -3, 16, 4);
+
+    if (isHeavy) {
+      // Heavy pauldrons
+      for (const sx of [-11.5, 11.5]) {
+        ctx.beginPath();
+        ctx.arc(sx, -5.5, 5.8, Math.PI * 0.8, Math.PI * 2.2);
+        fillStroke(ctx, flash ? "#fff" : enemyIsAsh ? "#2e2224" : "#f2c14e", INK, 2.0);
+      }
+    }
+
+    // Head & Helmet
+    if (enemyIsAsh) {
+      // Fierce Ashbound raider / brute horned helm
+      ctx.beginPath();
+      ctx.arc(0.5, -17, 9.8, 0, Math.PI * 2);
+      fillStroke(ctx, flash ? "#fff" : "#3b282a", INK, 2.1);
+      drawEyes(ctx, 2.2, -16.8, time, x, "glowing", "#ff6a28");
+      // Jagged side horns
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * 6, -23);
+        ctx.lineTo(s * 13, -30);
+        ctx.lineTo(s * 2, -25);
+        ctx.closePath();
+        fillStroke(ctx, "#cfc2b2", INK, 1.8);
+      }
+    } else {
+      // Fierce Sunforged rival scout / knight
+      ctx.beginPath();
+      ctx.arc(0.5, -17, 9.8, 0, Math.PI * 2);
+      fillStroke(ctx, flash ? "#fff" : "#edd1b4", INK, 2.1);
+      drawEyes(ctx, 2.2, -16.8, time, x, "fierce");
+      // Golden steel helm cap
+      ctx.beginPath();
+      ctx.arc(0, -19.2, 10.3, Math.PI * 0.95, Math.PI * 2.08);
+      fillStroke(ctx, flash ? "#fff" : "#f0c24d", INK, 2.0);
+    }
+
+    // Enemy Weapon lunging forward
+    const lunge = Math.sin(time * 7 + y * 0.05) * 0.16;
+    ctx.save();
+    ctx.translate(10, 0);
+    ctx.rotate(0.25 + lunge);
+    if (enemyIsAsh) {
+      // Jagged obsidian scimitar / cleaver
+      ctx.beginPath();
+      ctx.moveTo(0, -2);
+      ctx.lineTo(17, -5);
+      ctx.lineTo(22, 0);
+      ctx.lineTo(15, 3);
+      ctx.lineTo(0, 2);
+      ctx.closePath();
+      fillStroke(ctx, flash ? "#fff" : "#4a3d40", INK, 1.9);
+      ctx.strokeStyle = "#ff7738";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(4, -3); ctx.lineTo(19, -1);
+      ctx.stroke();
+    } else {
+      // Rival Sunforged spear / broadsword
+      ctx.beginPath();
+      ctx.moveTo(0, -2.5);
+      ctx.lineTo(19, -2);
+      ctx.lineTo(24, 0);
+      ctx.lineTo(19, 2);
+      ctx.lineTo(0, 2.5);
+      ctx.closePath();
+      fillStroke(ctx, "#f7f3e6", INK, 1.9);
+      roundRectPath(ctx, -1, -5.5, 3.2, 11, 1.5);
+      fillStroke(ctx, "#e8b93f", INK, 1.6);
+    }
+    ctx.restore();
+
+    ctx.restore();
+    ctx.restore();
+
+    // Crisp cartoon mini HP bar above enemy head
+    const bw = 38;
+    const by = y - 36 * sc;
+    ctx.save();
+    roundRectPath(ctx, x - bw / 2 - 1, by - 1, bw + 2, 7, 3.5);
+    fillStroke(ctx, "rgba(12, 10, 16, 0.78)", INK, 1.4);
+    const pct = Math.max(0, Math.min(1, e.hp / e.maxHp));
+    if (pct > 0) {
+      roundRectPath(ctx, x - bw / 2, by, bw * pct, 5, 2.5);
+      ctx.fillStyle = "#e84848";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawBoss(ctx, e, player, faction, time) {
+    const bossIsAsh = faction.id === "sunforged"; // General Malkor vs Commander Seraphis
+    const x = e.x;
+    const y = e.y;
+    const facing = player.x >= x ? 1 : -1;
+    const stride = time * 8;
+    const bob = Math.abs(Math.sin(stride)) * 3;
+    const flash = e.hitFlash > 0;
+
+    // Menacing boss aura ring on ground
+    ctx.save();
+    ctx.strokeStyle = bossIsAsh ? "rgba(255, 92, 43, 0.5)" : "rgba(255, 214, 92, 0.5)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 26, 36 + Math.sin(time * 4) * 3, 15, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    drawShadow(ctx, x, y + 27, 29, 12, 0.45);
+
+    ctx.save();
+    ctx.translate(x, y - bob);
+    ctx.scale(1.42, 1.42);
+
+    ctx.save();
+    ctx.scale(facing, 1);
+
+    // Boss cape / Valkyrie wings
+    const wave = Math.sin(time * 6) * 4;
+    if (!bossIsAsh) {
+      // Commander Seraphis golden solar wings!
+      for (const wy of [-18, -10]) {
+        ctx.beginPath();
+        ctx.moveTo(-6, -8);
+        ctx.lineTo(-27 + wave * 0.4, wy - 10);
+        ctx.lineTo(-20, wy);
+        ctx.closePath();
+        fillStroke(ctx, "#ffe485", INK, 1.9);
+      }
+    }
+    ctx.beginPath();
+    ctx.moveTo(-9, -10);
+    ctx.quadraticCurveTo(-24, 4, -26 + wave, 19);
+    ctx.lineTo(-6, 19);
+    ctx.closePath();
+    fillStroke(ctx, bossIsAsh ? "#3d1010" : "#9e2424", INK, 2.1);
+
+    ctx.restore();
+
+    drawBoots(ctx, 19, 7, stride, "#261816", "#382826", 1.05);
+
+    ctx.save();
+    ctx.scale(facing, 1);
+
+    // Broad armored boss torso
+    roundRectPath(ctx, -14, -10, 28, 22, 6.5);
+    fillStroke(ctx, flash ? "#ffffff" : bossIsAsh ? "#2e2022" : "#f5d061", INK, 2.4);
+
+    // Glowing core / royal crest
+    ctx.fillStyle = bossIsAsh ? "#ff5e26" : "#ffffff";
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Giant spiked / winged pauldrons
+    for (const sx of [-15, 15]) {
+      ctx.beginPath();
+      ctx.arc(sx, -6.5, 7.5, Math.PI * 0.8, Math.PI * 2.2);
+      fillStroke(ctx, flash ? "#fff" : bossIsAsh ? "#4f2c28" : "#ffe694", INK, 2.2);
+    }
+
+    // Boss Head, Crown & Horns
+    ctx.beginPath();
+    ctx.arc(0.5, -19, 11, 0, Math.PI * 2);
+    fillStroke(ctx, flash ? "#fff" : bossIsAsh ? "#24181a" : "#f2cca6", INK, 2.3);
+    drawEyes(ctx, 2.5, -19, time, 9.1, bossIsAsh ? "glowing" : "fierce", "#ff4800");
+
+    if (bossIsAsh) {
+      // General Malkor massive demon war-horns & crown
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * 7, -25);
+        ctx.quadraticCurveTo(s * 21, -31, s * 18, -42);
+        ctx.quadraticCurveTo(s * 11, -34, s * 3, -29);
+        ctx.closePath();
+        fillStroke(ctx, "#ff8b4d", INK, 2.1);
+      }
+    } else {
+      // Commander Seraphis radiant crown helm
+      ctx.beginPath();
+      ctx.moveTo(-9, -26);
+      ctx.lineTo(-6, -37);
+      ctx.lineTo(0, -30);
+      ctx.lineTo(5, -39);
+      ctx.lineTo(9, -26);
+      ctx.closePath();
+      fillStroke(ctx, "#ffe066", INK, 2.0);
+    }
+
+    // Colossal Boss Weapon
+    const swing = Math.sin(time * 5.5) * 0.22;
+    ctx.save();
+    ctx.translate(13, 0);
+    ctx.rotate(0.2 + swing);
+    roundRectPath(ctx, -2, -22, 4.2, 38, 2);
+    fillStroke(ctx, "#4f2f1d", INK, 2.0);
+    ctx.beginPath();
+    ctx.moveTo(2, -22);
+    ctx.quadraticCurveTo(18, -24, 15, -6);
+    ctx.lineTo(2, -8);
+    ctx.closePath();
+    fillStroke(ctx, flash ? "#fff" : bossIsAsh ? "#ff6229" : "#fff4bd", INK, 2.2);
+    ctx.restore();
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 7. CARTOON FLAME TOTEM & SHINY GOLD COIN
+  // =========================================================================
+  function drawTotem(ctx, t, faction, time) {
+    drawShadow(ctx, t.x, t.y + 15, 14, 6, 0.35);
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    // Carved obsidian totem pillar
+    roundRectPath(ctx, -10, -18, 20, 32, 5);
+    fillStroke(ctx, "#332220", INK, 2.2);
+    // Totem horns/wings
+    ctx.beginPath();
+    ctx.moveTo(-10, -12); ctx.lineTo(-17, -18); ctx.lineTo(-10, -5);
+    ctx.moveTo(10, -12); ctx.lineTo(17, -18); ctx.lineTo(10, -5);
+    fillStroke(ctx, "#59352c", INK, 1.8);
+    // Glowing lava eyes & mouth
+    drawEyes(ctx, 0, -9, time, t.x, "glowing", "#ff7b29");
+    ctx.fillStyle = "#ff9d3b";
+    ctx.fillRect(-5, -1, 10, 3.5);
+    // Animated cartoon flame plume on top
+    const fh = 11 + Math.sin(time * 14 + t.x) * 3;
+    ctx.beginPath();
+    ctx.moveTo(-7, -18);
+    ctx.quadraticCurveTo(0, -18 - fh * 1.3, 0, -18 - fh);
+    ctx.quadraticCurveTo(6, -18 - fh * 0.6, 7, -18);
+    ctx.closePath();
+    fillStroke(ctx, "#ff6a2b", INK, 1.8);
+    ctx.fillStyle = "#ffe680";
+    ctx.beginPath();
+    ctx.arc(0, -21, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCoin(ctx, g, time) {
+    const bob = Math.sin(time * 6 + g.x) * 3;
+    drawShadow(ctx, g.x, g.y + 8, 7, 3, 0.28);
+    ctx.save();
+    ctx.translate(g.x, g.y + bob);
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+    fillStroke(ctx, "#ffd64d", INK, 1.8);
+    ctx.strokeStyle = "#fff3b0";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  return {
+    drawHero,
+    drawVillagerNPC,
+    drawElder,
+    drawTrainerNPC,
+    drawDummy,
+    drawEnemy,
+    drawBoss,
+    drawTotem,
+    drawCoin
+  };
+})();

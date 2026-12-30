@@ -1,14 +1,49 @@
-// World rendering, props, Trainer NPC, and illustrated story intro panels
+// Rift Warriors — Cartoon World, Distinct Village Architecture, Landmarks & 2.5D Collision
 
 const WorldArt = (() => {
+  const INK = "#1c1310";
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function fillStroke(ctx, fill, stroke = INK, lw = 2.4) {
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke && lw > 0) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lw;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+  }
+
+  function rngHash(seed) {
+    const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  // =========================================================================
+  // LEGACY STORY SLIDE FALLBACK CANVAS
+  // =========================================================================
   function drawStorySlide(canvas, scene) {
+    if (!canvas) return;
     const ctx = canvas.getContext("2d");
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
     if (scene === "two_kingdoms") {
-      // Split sky: golden left, volcanic right
       const gradL = ctx.createLinearGradient(0, 0, w * 0.55, h);
       gradL.addColorStop(0, "#3b2e16");
       gradL.addColorStop(0.55, "#b3812d");
@@ -23,56 +58,6 @@ const WorldArt = (() => {
       ctx.fillStyle = gradR;
       ctx.fillRect(w / 2, 0, w / 2, h);
 
-      // Sun & volcano moon
-      ctx.beginPath();
-      ctx.arc(170, 95, 48, 0, Math.PI * 2);
-      ctx.fillStyle = "#fff1b8";
-      ctx.shadowColor = "#ffe28a";
-      ctx.shadowBlur = 35;
-      ctx.fill();
-      ctx.shadowBlur = 0;
-
-      ctx.beginPath();
-      ctx.arc(w - 170, 95, 44, 0, Math.PI * 2);
-      ctx.fillStyle = "#ff8552";
-      ctx.shadowColor = "#ff4e22";
-      ctx.shadowBlur = 35;
-      ctx.fill();
-      ctx.shadowBlur = 0;
-
-      // Dawnspire silhouette
-      ctx.fillStyle = "#2b1f0d";
-      ctx.fillRect(70, 175, 190, 145);
-      ctx.beginPath();
-      ctx.moveTo(115, 175); ctx.lineTo(165, 58); ctx.lineTo(215, 175); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#ffd875";
-      ctx.fillRect(156, 120, 18, 45);
-      ctx.fillRect(96, 215, 18, 36);
-      ctx.fillRect(216, 215, 18, 36);
-
-      // Emberfall silhouette
-      ctx.fillStyle = "#170c0a";
-      ctx.beginPath();
-      ctx.moveTo(w - 310, h);
-      ctx.lineTo(w - 190, 125);
-      ctx.lineTo(w - 140, 125);
-      ctx.lineTo(w - 40, h);
-      ctx.closePath();
-      ctx.fill();
-      // Lava cracks
-      ctx.strokeStyle = "#ff7838";
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(w - 165, 130); ctx.lineTo(w - 180, 210); ctx.lineTo(w - 155, 290);
-      ctx.stroke();
-
-      // Divider seam
-      ctx.strokeStyle = "rgba(255,255,255,0.45)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke();
-
-      // Labels
       ctx.font = "bold 16px Georgia, serif";
       ctx.textAlign = "center";
       ctx.fillStyle = "#fff4cf";
@@ -80,86 +65,31 @@ const WorldArt = (() => {
       ctx.fillStyle = "#ffd2bd";
       ctx.fillText("King Vaelgor • Ashbound Clan", w * 0.75, h - 18);
     } else if (scene === "kings_clash") {
-      // Crimson eclipse
       const bg = ctx.createRadialGradient(w / 2, 110, 30, w / 2, 160, 480);
       bg.addColorStop(0, "#7a1d1d");
       bg.addColorStop(0.5, "#2b0d12");
       bg.addColorStop(1, "#0b070a");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
-
-      // Eclipse ring
-      ctx.beginPath();
-      ctx.arc(w / 2, 100, 56, 0, Math.PI * 2);
-      ctx.fillStyle = "#120608";
-      ctx.fill();
-      ctx.strokeStyle = "#ff5c42";
-      ctx.lineWidth = 6;
-      ctx.stroke();
-
-      // Crossed shattered crowns
       ctx.save();
       ctx.translate(w / 2 - 120, 200);
       ctx.rotate(-0.22);
       drawCrown(ctx, "#f4c85b", true);
       ctx.restore();
-
       ctx.save();
       ctx.translate(w / 2 + 120, 200);
       ctx.rotate(0.22);
       drawCrown(ctx, "#ff6238", true);
       ctx.restore();
-
-      // Crossed blades
-      ctx.strokeStyle = "#e6e0d5";
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.moveTo(w / 2 - 170, 285); ctx.lineTo(w / 2 + 170, 120);
-      ctx.moveTo(w / 2 + 170, 285); ctx.lineTo(w / 2 - 170, 120);
-      ctx.stroke();
-
-      // Sparks
-      for (let i = 0; i < 36; i++) {
-        const px = w / 2 + Math.sin(i * 1.9) * (60 + (i % 6) * 28);
-        const py = 180 + Math.cos(i * 2.3) * 90;
-        ctx.fillStyle = i % 2 === 0 ? "#ffd970" : "#ff6b3d";
-        ctx.beginPath();
-        ctx.arc(px, py, 2 + (i % 3), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.font = "bold 17px Georgia, serif";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#ffded6";
-      ctx.fillText("Both kings fell on the same eclipse night.", w / 2, h - 18);
     } else {
-      // Oath of vengeance
       const bg = ctx.createLinearGradient(0, 0, 0, h);
       bg.addColorStop(0, "#1c1322");
       bg.addColorStop(0.55, "#421e1b");
       bg.addColorStop(1, "#120c10");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
-
-      // Broken stone bridge
-      ctx.fillStyle = "#2b2429";
-      ctx.fillRect(0, 225, 360, 95);
-      ctx.fillRect(w - 360, 225, 360, 95);
-      // Glowing rift
-      const rift = ctx.createLinearGradient(360, 220, w - 360, 320);
-      rift.addColorStop(0, "rgba(242,193,78,0.65)");
-      rift.addColorStop(0.5, "rgba(255,255,255,0.25)");
-      rift.addColorStop(1, "rgba(240,90,50,0.65)");
-      ctx.fillStyle = rift;
-      ctx.fillRect(360, 228, w - 720, 92);
-
-      // Banners on each side
       drawStoryBanner(ctx, 210, 120, "#f2c14e", "☀");
       drawStoryBanner(ctx, w - 210, 120, "#f05a32", "🔥");
-
-      ctx.font = "bold 18px Georgia, serif";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#ffe6a8";
-      ctx.fillText("The war of vengeance begins on the Broken Bridge.", w / 2, h - 22);
     }
   }
 
@@ -194,7 +124,6 @@ const WorldArt = (() => {
     ctx.moveTo(x, y - 35);
     ctx.lineTo(x, y + 115);
     ctx.stroke();
-
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(x - 28, y - 22);
@@ -204,7 +133,6 @@ const WorldArt = (() => {
     ctx.lineTo(x - 28, y + 52);
     ctx.closePath();
     ctx.fill();
-
     ctx.fillStyle = "#1a120a";
     ctx.font = "28px serif";
     ctx.textAlign = "center";
@@ -212,47 +140,60 @@ const WorldArt = (() => {
     ctx.fillText(symbol, x, y + 24);
   }
 
+  // =========================================================================
+  // STAGE PROP BUILDER (Village Architecture & Battlefield Scenery)
+  // =========================================================================
   function buildStageProps(width, height, stageIdx, factionId, isVillage = false) {
     const props = [];
     if (isVillage) {
-      // Cozy starter village layout — cottages, trees, banners, braziers, and peaceful fountain!
       const cy = height / 2;
-      props.push({ type: "cottage", x: 300, y: cy - 230, factionId });
-      props.push({ type: "cottage", x: 640, y: cy - 250, factionId });
-      props.push({ type: "cottage", x: 1020, y: cy - 235, factionId });
-      props.push({ type: "cottage", x: 430, y: cy + 250, factionId });
-      props.push({ type: "cottage", x: 930, y: cy + 245, factionId });
 
-      // Central sanctuary fountain
+      // 5 Distinct Storybook Cartoon Buildings!
+      props.push({ type: "building", variant: "cottage_a", x: 295, y: 270, hw: 62, factionId });
+      props.push({ type: "building", variant: "sanctum",   x: 565, y: 255, hw: 76, factionId });
+      props.push({ type: "building", variant: "smithy",    x: 900, y: 270, hw: 74, factionId });
+      props.push({ type: "building", variant: "cottage_b", x: 410, y: 748, hw: 66, factionId });
+      props.push({ type: "building", variant: "tavern",    x: 905, y: 752, hw: 80, factionId });
+
+      // Central sculpted Sanctuary Fountain
       props.push({ type: "fountain", x: 680, y: cy, factionId });
 
-      // Village banners & warm braziers along the square & road to the War-Gate
+      // Village banners, warm iron braziers & wooden barrels/fences
       [
-        [240, cy - 120], [240, cy + 120],
-        [1240, cy - 120], [1240, cy + 120],
-        [1420, cy - 110], [1420, cy + 110]
+        [205, cy - 110], [205, cy + 110],
+        [1180, cy - 110], [1180, cy + 110],
+        [1390, cy - 105], [1390, cy + 105]
       ].forEach(([x, y]) => {
-        props.push({ type: "banner", x, y });
-        props.push({ type: "brazier", x: x + 32, y: y + 12 });
+        props.push({ type: "banner", x, y, factionId });
+        props.push({ type: "brazier", x: x + 34, y: y + 10, factionId });
       });
 
-      // Decorative trees framing the outer meadow
+      // Cartoon trees & bushes framing the sanctuary perimeter
       const treeSpots = [
-        [120, 140], [150, 320], [130, height - 150], [170, height - 300],
-        [490, 120], [830, 110], [1200, 130], [1500, 150],
-        [680, height - 115], [1160, height - 125], [1500, height - 150]
+        [115, 135], [135, 330], [120, height - 135], [155, height - 295],
+        [435, 125], [735, 120], [1110, 145], [1350, 155], [1545, 175],
+        [640, height - 110], [1145, height - 125], [1375, height - 140], [1545, height - 175]
       ];
       treeSpots.forEach(([x, y], i) => {
-        props.push({ type: "tree", x, y, r: 34 + (i % 3) * 8, factionId });
+        props.push({ type: "tree", x, y, r: 36 + (i % 3) * 7, factionId });
       });
+
+      const bushSpots = [
+        [210, 290], [385, 295], [755, 285], [1040, 295],
+        [315, 765], [515, 765], [785, 770], [1035, 770]
+      ];
+      bushSpots.forEach(([x, y], i) => {
+        props.push({ type: "bush", x, y, r: 16 + (i % 2) * 4, factionId });
+      });
+
       return props;
     }
 
+    // Combat Stages (Stages 1–3)
     const rng = (seed) => {
       const x = Math.sin(seed * 127.1 + stageIdx * 311.7) * 43758.5453;
       return x - Math.floor(x);
     };
-    // Banners lining the main camp/path
     const bannerSpots = [
       [260, height / 2 - 170],
       [260, height / 2 + 170],
@@ -262,408 +203,1015 @@ const WorldArt = (() => {
       [width - 280, height / 2 + 170]
     ];
     bannerSpots.forEach(([x, y]) => {
-      props.push({ type: "banner", x, y });
-      props.push({ type: "brazier", x: x + 38, y: y + 10 });
+      props.push({ type: "banner", x, y, factionId });
+      props.push({ type: "brazier", x: x + 38, y: y + 10, factionId });
     });
 
-    // Scattered rocks / runes / pillars
     for (let i = 0; i < 24; i++) {
       const x = 120 + rng(i * 3 + 1) * (width - 240);
       const y = 120 + rng(i * 3 + 2) * (height - 240);
-      if (Math.hypot(x - 220, y - height / 2) < 150) continue;
-      if (Math.hypot(x - width / 2, y - height / 2) < 110) continue;
+      if (Math.hypot(x - 220, y - height / 2) < 155) continue;
+      if (Math.hypot(x - width / 2, y - height / 2) < 120) continue;
       props.push({
         type: rng(i * 3 + 3) > 0.45 ? "stone" : "bush",
         x,
         y,
-        r: 14 + rng(i + 9) * 18,
+        r: 15 + rng(i + 9) * 17,
         factionId
       });
     }
     return props;
   }
 
+  // =========================================================================
+  // GROUND, GRASS TUFTS, COBBLESTONE PLAZA & STEPPING PATHS
+  // =========================================================================
   function drawGround(ctx, world, camX, camY, vw, vh, stageConfig, time) {
-    // Base tile grid
+    const isSun = stageConfig.ground.startsWith("#4f");
+
+    // Soft rich cartoon base meadow / volcanic earth
     ctx.fillStyle = stageConfig.ground;
     ctx.fillRect(camX, camY, vw, vh);
 
-    const tile = 84;
-    const startX = Math.floor(camX / tile) * tile;
-    const startY = Math.floor(camY / tile) * tile;
-    for (let x = startX; x < camX + vw + tile; x += tile) {
-      for (let y = startY; y < camY + vh + tile; y += tile) {
-        const checker = ((Math.floor(x / tile) + Math.floor(y / tile)) & 1) === 0;
-        if (checker) {
-          ctx.fillStyle = stageConfig.groundAlt;
-          ctx.fillRect(x, y, tile, tile);
+    // Organic soft turf patches (no harsh checkerboard!)
+    const cell = 130;
+    const sx = Math.floor(camX / cell);
+    const sy = Math.floor(camY / cell);
+    const ex = Math.ceil((camX + vw) / cell);
+    const ey = Math.ceil((camY + vh) / cell);
+
+    for (let gx = sx; gx <= ex; gx++) {
+      for (let gy = sy; gy <= ey; gy++) {
+        const seed = gx * 73 + gy * 179;
+        const px = gx * cell + rngHash(seed) * 70;
+        const py = gy * cell + rngHash(seed + 1) * 70;
+        ctx.fillStyle = stageConfig.groundAlt;
+        ctx.beginPath();
+        ctx.ellipse(px, py, 44 + rngHash(seed + 2) * 28, 24 + rngHash(seed + 3) * 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (stageConfig.isVillage) {
+      const cy = world.height / 2;
+
+      // Connecting garden walkways from each building doorstep to the road/plaza
+      const doorWalks = [
+        [295, 308, 295, cy - 58],
+        [565, 296, 565, cy - 150],
+        [900, 308, 900, cy - 58],
+        [410, cy + 58, 410, 748],
+        [905, cy + 58, 905, 752]
+      ];
+      ctx.save();
+      ctx.lineCap = "round";
+      doorWalks.forEach(([x1, y1, x2, y2]) => {
+        ctx.strokeStyle = isSun ? "rgba(110, 92, 68, 0.55)" : "rgba(32, 24, 28, 0.65)";
+        ctx.lineWidth = 42;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = isSun ? "#c9b896" : "#5e5358";
+        ctx.lineWidth = 34;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      });
+
+      // Main East-West Cobblestone Road & Circular Sanctuary Plaza
+      ctx.fillStyle = isSun ? "#78654c" : "#261f23";
+      roundRectPath(ctx, 115, cy - 68, world.width - 205, 136, 36);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(680, cy, 204, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isSun ? "#cfc0a1" : "#594e53";
+      roundRectPath(ctx, 121, cy - 62, world.width - 217, 124, 32);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(680, cy, 197, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Inner decorative plaza stone ring
+      ctx.strokeStyle = isSun ? "#e8dcc2" : "#78686e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(680, cy, 178, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Cartoon rounded cobblestone pavers along road & plaza
+      for (let i = 0; i < 165; i++) {
+        const rx = 145 + rngHash(i * 5 + 1) * (world.width - 275);
+        const ry = cy - 50 + rngHash(i * 5 + 2) * 100;
+        ctx.fillStyle = i % 2 === 0
+          ? (isSun ? "#dfd2b7" : "#6b5d63")
+          : (isSun ? "#baa98a" : "#4a4045");
+        ctx.strokeStyle = isSun ? "rgba(92, 74, 52, 0.45)" : "rgba(22, 16, 19, 0.55)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, 10 + (i % 5) * 2, 6 + (i % 3) * 1.5, (i % 4) * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      for (let ring = 0; ring < 3; ring++) {
+        const rad = 84 + ring * 44;
+        const count = 16 + ring * 8;
+        for (let k = 0; k < count; k++) {
+          const a = (k / count) * Math.PI * 2 + ring * 0.2;
+          const cx = 680 + Math.cos(a) * rad;
+          const cyP = cy + Math.sin(a) * rad;
+          ctx.fillStyle = (k + ring) % 2 === 0
+            ? (isSun ? "#ded0b4" : "#695b61")
+            : (isSun ? "#bcae90" : "#4b4146");
+          ctx.strokeStyle = isSun ? "rgba(92, 74, 52, 0.42)" : "rgba(22, 16, 19, 0.55)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(cx, cyP, 11, 7, a + Math.PI / 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    } else {
+      // Combat Stage stone warpath
+      const cy = world.height / 2;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.16)";
+      roundRectPath(ctx, 54, cy - 88, world.width - 108, 176, 28);
+      ctx.fill();
+      ctx.fillStyle = "rgba(235, 215, 180, 0.12)";
+      roundRectPath(ctx, 60, cy - 82, world.width - 120, 164, 24);
+      ctx.fill();
+    }
+
+    // Cartoon grass blades & wildflowers / volcanic pebbles across open turf
+    for (let gx = sx; gx <= ex; gx++) {
+      for (let gy = sy; gy <= ey; gy++) {
+        const seed = gx * 191 + gy * 257;
+        const tx = gx * cell + 25 + rngHash(seed + 4) * 80;
+        const ty = gy * cell + 25 + rngHash(seed + 5) * 80;
+        if (tx < 50 || tx > world.width - 50 || ty < 50 || ty > world.height - 50) continue;
+        // Skip center road in village
+        if (stageConfig.isVillage) {
+          if (Math.abs(ty - world.height / 2) < 76) continue;
+          if (Math.hypot(tx - 680, ty - world.height / 2) < 212) continue;
+        }
+        // 3-blade cartoon grass tuft
+        ctx.strokeStyle = isSun ? "#699c4d" : "#5e4640";
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(tx, ty); ctx.lineTo(tx - 5, ty - 8);
+        ctx.moveTo(tx, ty); ctx.lineTo(tx, ty - 10);
+        ctx.moveTo(tx, ty); ctx.lineTo(tx + 5, ty - 7);
+        ctx.stroke();
+
+        if (rngHash(seed + 7) > 0.58) {
+          ctx.fillStyle = isSun
+            ? (rngHash(seed + 8) > 0.5 ? "#ffe375" : "#fff5d6")
+            : "#ff7238";
+          ctx.beginPath();
+          ctx.arc(tx + 12, ty - 3, 2.6, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
     }
 
-    // Central stone warpath (or circular village cobblestone plaza!)
-    if (stageConfig.isVillage) {
-      ctx.fillStyle = "rgba(218, 200, 168, 0.24)";
-      ctx.fillRect(140, world.height / 2 - 72, world.width - 210, 144);
-      ctx.beginPath();
-      ctx.arc(680, world.height / 2, 205, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255, 240, 205, 0.22)";
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(680, world.height / 2, 165, 0, Math.PI * 2);
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = "rgba(255, 240, 210, 0.08)";
-      ctx.fillRect(60, world.height / 2 - 90, world.width - 120, 180);
-    }
-
-    // Arena circle on Stage 3
+    // Boss Arena Rune Circle on Stage 3
     if (stageConfig.boss) {
       ctx.save();
       ctx.strokeStyle = stageConfig.accent;
       ctx.lineWidth = 4;
-      ctx.globalAlpha = 0.4 + Math.sin(time * 2) * 0.1;
+      ctx.globalAlpha = 0.42 + Math.sin(time * 2) * 0.1;
       ctx.beginPath();
       ctx.arc(world.width / 2 + 120, world.height / 2, 230, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Outer boundary wall
+    // Cartoon Stone & Timber Perimeter Border Wall
+    ctx.save();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 14;
+    roundRectPath(ctx, 16, 16, world.width - 32, world.height - 32, 18);
+    ctx.stroke();
     ctx.strokeStyle = stageConfig.accent;
-    ctx.lineWidth = 10;
-    ctx.strokeRect(18, 18, world.width - 36, world.height - 36);
+    ctx.lineWidth = 6;
+    roundRectPath(ctx, 16, 16, world.width - 32, world.height - 32, 18);
+    ctx.stroke();
+    ctx.restore();
   }
 
-  function drawProps(ctx, props, primary, accent, time) {
-    for (const p of props) {
-      if (p.type === "stone") {
-        ctx.fillStyle = "rgba(0,0,0,0.28)";
+  // =========================================================================
+  // DISTINCT CARTOON VILLAGE BUILDINGS (Cottages, Sanctum, Smithy, Tavern)
+  // =========================================================================
+  function drawShingledRoof(ctx, cx, topY, eaveY, halfW, isSun, variant) {
+    const roofMain = isSun
+      ? (variant === "sanctum" ? "#2f5794" : variant === "tavern" ? "#9e3b2c" : "#b54834")
+      : (variant === "sanctum" ? "#4d1f26" : "#59231f");
+    const roofTile = isSun
+      ? (variant === "sanctum" ? "#3f6eb5" : "#cc5941")
+      : "#732d27";
+    const trimCol = isSun ? "#85562e" : "#2b2124";
+
+    // Roof drop shadow onto front wall
+    ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
+    ctx.fillRect(cx - halfW + 8, eaveY, (halfW - 8) * 2, 8);
+
+    // Main roof triangle with slightly curved storybook pitch
+    ctx.beginPath();
+    ctx.moveTo(cx - halfW - 10, eaveY + 3);
+    ctx.quadraticCurveTo(cx - halfW * 0.45, (topY + eaveY) * 0.52, cx, topY);
+    ctx.quadraticCurveTo(cx + halfW * 0.45, (topY + eaveY) * 0.52, cx + halfW + 10, eaveY + 3);
+    ctx.closePath();
+    fillStroke(ctx, roofMain, INK, 2.8);
+
+    // Scalloped cartoon roof shingle rows
+    ctx.save();
+    ctx.clip();
+    const rows = 4;
+    for (let r = 1; r <= rows; r++) {
+      const ry = topY + ((eaveY - topY) * r) / (rows + 0.4);
+      ctx.strokeStyle = roofTile;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let sx = cx - halfW - 12; sx < cx + halfW + 12; sx += 18) {
+        ctx.arc(sx + (r % 2) * 9, ry, 9, 0.15 * Math.PI, 0.85 * Math.PI);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(20, 10, 10, 0.35)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let sx = cx - halfW - 12; sx < cx + halfW + 12; sx += 18) {
+        ctx.arc(sx + (r % 2) * 9, ry + 2, 9, 0.15 * Math.PI, 0.85 * Math.PI);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Thick wooden gable bargeboards & finial peak
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx - halfW - 11, eaveY + 3);
+    ctx.quadraticCurveTo(cx - halfW * 0.45, (topY + eaveY) * 0.52, cx, topY);
+    ctx.quadraticCurveTo(cx + halfW * 0.45, (topY + eaveY) * 0.52, cx + halfW + 11, eaveY + 3);
+    ctx.stroke();
+
+    ctx.strokeStyle = trimCol;
+    ctx.lineWidth = 4.2;
+    ctx.stroke();
+  }
+
+  function drawWindow(ctx, x, y, w, h, isSun, hasFlowerbox = false) {
+    // Warm glowing candlelit panes
+    ctx.save();
+    ctx.shadowColor = isSun ? "#ffaa33" : "#ff591c";
+    ctx.shadowBlur = 10;
+    roundRectPath(ctx, x, y, w, h, 3.5);
+    fillStroke(ctx, isSun ? "#ffd875" : "#ff8d47", INK, 2.2);
+    ctx.shadowBlur = 0;
+
+    // Cross muntins
+    ctx.strokeStyle = "#4a301d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w / 2, y + h);
+    ctx.moveTo(x, y + h / 2); ctx.lineTo(x + w, y + h / 2);
+    ctx.stroke();
+
+    // Cute side shutters
+    const shutCol = isSun ? "#4c7344" : "#5e2420";
+    roundRectPath(ctx, x - 5.5, y + 1, 5, h - 2, 1.5);
+    fillStroke(ctx, shutCol, INK, 1.5);
+    roundRectPath(ctx, x + w + 0.5, y + 1, 5, h - 2, 1.5);
+    fillStroke(ctx, shutCol, INK, 1.5);
+
+    // Window sill / flowerbox
+    roundRectPath(ctx, x - 3, y + h - 1, w + 6, 5, 2);
+    fillStroke(ctx, "#784c2a", INK, 1.6);
+    if (hasFlowerbox) {
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = isSun ? (i === 1 ? "#ff6161" : "#ffe169") : "#ff6b35";
         ctx.beginPath();
-        ctx.ellipse(p.x + 4, p.y + 8, p.r, p.r * 0.65, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#5b5550";
-        ctx.beginPath();
-        ctx.ellipse(p.x, p.y, p.r, p.r * 0.72, 0.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "rgba(255,255,255,0.12)";
-        ctx.beginPath();
-        ctx.ellipse(p.x - p.r * 0.25, p.y - p.r * 0.2, p.r * 0.45, p.r * 0.28, 0.2, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (p.type === "bush") {
-        ctx.fillStyle = p.factionId === "sunforged" ? "#31542c" : "#402621";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = p.factionId === "sunforged" ? "#437039" : "#6b3123";
-        ctx.beginPath();
-        ctx.arc(p.x - 4, p.y - 4, p.r * 0.65, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (p.type === "banner") {
-        ctx.fillStyle = "rgba(0,0,0,0.35)";
-        ctx.beginPath();
-        ctx.ellipse(p.x + 4, p.y + 10, 16, 7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#4d4035";
-        ctx.fillRect(p.x - 3, p.y - 46, 6, 56);
-        const sway = Math.sin(time * 3 + p.x) * 4;
-        ctx.fillStyle = primary;
-        ctx.beginPath();
-        ctx.moveTo(p.x + 2, p.y - 42);
-        ctx.lineTo(p.x + 28 + sway, p.y - 36);
-        ctx.lineTo(p.x + 22 + sway, p.y - 12);
-        ctx.lineTo(p.x + 2, p.y - 16);
-        ctx.closePath();
-        ctx.fill();
-      } else if (p.type === "brazier") {
-        ctx.fillStyle = "#2b2522";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 11, 0, Math.PI * 2);
-        ctx.fill();
-        const flick = 7 + Math.sin(time * 12 + p.x) * 2.5;
-        const g = ctx.createRadialGradient(p.x, p.y - 2, 2, p.x, p.y - 2, flick * 3.5);
-        g.addColorStop(0, "rgba(255,220,120,0.85)");
-        g.addColorStop(0.4, "rgba(255,120,40,0.3)");
-        g.addColorStop(1, "rgba(255,80,20,0)");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y - 2, flick * 3.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = accent;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y - 2, flick, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (p.type === "cottage") {
-        const isSun = p.factionId === "sunforged";
-        // Soft ground shadow
-        ctx.fillStyle = "rgba(0,0,0,0.34)";
-        ctx.beginPath();
-        ctx.ellipse(p.x + 6, p.y + 42, 74, 24, 0, 0, Math.PI * 2);
-        ctx.fill();
-        // Stone/timber walls
-        ctx.fillStyle = isSun ? "#dfd3ba" : "#3a3136";
-        ctx.fillRect(p.x - 56, p.y - 16, 112, 54);
-        ctx.strokeStyle = isSun ? "#6b4c2d" : "#1f181c";
-        ctx.lineWidth = 4;
-        ctx.strokeRect(p.x - 56, p.y - 16, 112, 54);
-        // Wooden door
-        ctx.fillStyle = isSun ? "#6e4726" : "#4f251b";
-        ctx.fillRect(p.x - 12, p.y + 8, 24, 30);
-        ctx.fillStyle = "#f2c14e";
-        ctx.beginPath(); ctx.arc(p.x + 7, p.y + 24, 2.5, 0, Math.PI * 2); ctx.fill();
-        // Warm glowing windows
-        for (const wx of [-36, 20]) {
-          ctx.fillStyle = "#ffcb6b";
-          ctx.shadowColor = "#ff9d2e";
-          ctx.shadowBlur = 12;
-          ctx.fillRect(p.x + wx, p.y + 4, 16, 16);
-          ctx.shadowBlur = 0;
-          ctx.strokeStyle = "#4d341d";
-          ctx.lineWidth = 2;
-          ctx.strokeRect(p.x + wx, p.y + 4, 16, 16);
-        }
-        // Pitched tiled roof
-        ctx.fillStyle = isSun ? "#a6402e" : "#5e221f";
-        ctx.beginPath();
-        ctx.moveTo(p.x - 68, p.y - 12);
-        ctx.lineTo(p.x, p.y - 62);
-        ctx.lineTo(p.x + 68, p.y - 12);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = isSun ? "#5c2017" : "#2e1010";
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        // Chimney + curling smoke puff
-        ctx.fillStyle = "#615954";
-        ctx.fillRect(p.x + 28, p.y - 54, 14, 26);
-        for (let i = 0; i < 3; i++) {
-          const sp = ((time * 0.45 + p.x * 0.01 + i * 0.33) % 1);
-          ctx.fillStyle = `rgba(220, 215, 210, ${(1 - sp) * 0.35})`;
-          ctx.beginPath();
-          ctx.arc(p.x + 35 + Math.sin(time * 2 + i) * 8 + sp * 18, p.y - 60 - sp * 46, 6 + sp * 11, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (p.type === "tree") {
-        const isSun = p.factionId === "sunforged";
-        const sway = Math.sin(time * 1.8 + p.x * 0.03) * 3;
-        ctx.fillStyle = "rgba(0,0,0,0.28)";
-        ctx.beginPath();
-        ctx.ellipse(p.x + 6, p.y + 20, p.r * 0.85, p.r * 0.38, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#593e28";
-        ctx.fillRect(p.x - 7, p.y - 8, 14, 28);
-        ctx.fillStyle = isSun ? "#2f6b32" : "#3a2d36";
-        ctx.beginPath();
-        ctx.arc(p.x + sway, p.y - 24, p.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = isSun ? "#4d9143" : "#5e3d35";
-        ctx.beginPath();
-        ctx.arc(p.x - 8 + sway, p.y - 32, p.r * 0.68, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (p.type === "fountain") {
-        const isSun = p.factionId === "sunforged";
-        ctx.fillStyle = "rgba(0,0,0,0.3)";
-        ctx.beginPath();
-        ctx.ellipse(p.x, p.y + 16, 68, 32, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#8f8a82";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 56, 0, Math.PI * 2);
-        ctx.fill();
-        const waterG = ctx.createRadialGradient(p.x, p.y, 6, p.x, p.y, 46);
-        waterG.addColorStop(0, isSun ? "#c2f6ff" : "#ffba75");
-        waterG.addColorStop(0.6, isSun ? "#3ea8cc" : "#c7582a");
-        waterG.addColorStop(1, isSun ? "#1e597a" : "#5c2015");
-        ctx.fillStyle = waterG;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 45, 0, Math.PI * 2);
-        ctx.fill();
-        // Rippling shimmer ring
-        const rp = (time * 0.9) % 1;
-        ctx.strokeStyle = `rgba(255,255,255,${(1 - rp) * 0.55})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 8 + rp * 34, 0, Math.PI * 2);
-        ctx.stroke();
-        // Center spire
-        ctx.fillStyle = "#b0a99f";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 12, 0, Math.PI * 2);
+        ctx.arc(x + 3 + i * (w / 2 - 2), y + h - 2, 2.8, 0, Math.PI * 2);
         ctx.fill();
       }
     }
+    ctx.restore();
   }
 
-  function drawVillageEntities(ctx, village, faction, time, nearElder, nearPortal, nearChest) {
-    // 1. Friendly strolling villagers
-    village.villagers.forEach((v) => {
-      const vx = v.x + Math.sin(time * v.speed + v.phase) * v.range;
-      const bob = Math.abs(Math.sin(time * 5 + v.phase)) * 2.5;
-      ctx.fillStyle = "rgba(0,0,0,0.3)";
-      ctx.beginPath();
-      ctx.ellipse(vx, v.y + 15, 13, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = v.tunic;
-      ctx.beginPath();
-      ctx.arc(vx, v.y - bob, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#f2cfb0";
-      ctx.beginPath();
-      ctx.arc(vx, v.y - 10 - bob, 8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.font = "10px Segoe UI, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#e6dfd2";
-      ctx.fillText(v.name, vx, v.y - 24 - bob);
-    });
+  function drawArchedDoor(ctx, cx, bottomY, w, h, isSun) {
+    const x = cx - w / 2;
+    const y = bottomY - h;
+    // Stone doorstep
+    roundRectPath(ctx, cx - w * 0.68, bottomY - 3, w * 1.36, 7, 3);
+    fillStroke(ctx, "#8c847a", INK, 1.9);
 
-    // 2. Elder NPC with golden ?
-    const el = village.elder;
-    ctx.save();
-    ctx.strokeStyle = nearElder ? "#ffe680" : "#ffd25a";
-    ctx.lineWidth = nearElder ? 3 : 2;
-    ctx.globalAlpha = 0.45 + Math.sin(time * 3.2) * 0.2;
+    // Arched oak door frame
     ctx.beginPath();
-    ctx.arc(el.x, el.y, 38, 0, Math.PI * 2);
+    ctx.moveTo(x, bottomY - 2);
+    ctx.lineTo(x, y + w * 0.45);
+    ctx.arc(cx, y + w * 0.45, w / 2, Math.PI, 0);
+    ctx.lineTo(x + w, bottomY - 2);
+    ctx.closePath();
+    fillStroke(ctx, isSun ? "#754824" : "#4a2219", INK, 2.3);
+
+    // Vertical wood plank groove & brass ring handle
+    ctx.strokeStyle = "rgba(25, 14, 10, 0.45)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(cx, y + 2); ctx.lineTo(cx, bottomY - 3);
     ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = faction.id === "sunforged" ? "#8c2c2c" : "#40314a";
+
+    ctx.fillStyle = "#ffd257";
     ctx.beginPath();
-    ctx.arc(el.x, el.y, 17, 0, Math.PI * 2);
+    ctx.arc(cx + w * 0.24, bottomY - h * 0.44, 2.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = faction.primary;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.font = "17px serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("🧙", el.x, el.y);
-    const eb = Math.sin(time * 4) * 3.5;
-    ctx.font = "bold 22px Georgia, serif";
-    ctx.fillStyle = "#ffe26a";
-    ctx.fillText("?", el.x, el.y - 40 + eb);
-    ctx.font = "bold 12px Segoe UI, sans-serif";
-    ctx.fillStyle = "#ffe89e";
-    ctx.fillText(el.name, el.x, el.y - 22);
+  }
 
-    // 3. Sparkling Treasure Chest (+50g starter gold!)
-    const ch = village.chest;
-    if (!ch.opened) {
-      const pulse = 1 + Math.sin(time * 6) * 0.08;
+  function drawChimney(ctx, x, topY, h, time, seed, darkSmoke = false) {
+    roundRectPath(ctx, x - 8, topY, 16, h, 2.5);
+    fillStroke(ctx, "#6e645e", INK, 2.2);
+    roundRectPath(ctx, x - 10, topY - 4, 20, 6, 2);
+    fillStroke(ctx, "#857972", INK, 2.0);
+
+    // Puffy cartoon smoke rings
+    for (let i = 0; i < 3; i++) {
+      const sp = (time * 0.42 + seed + i * 0.33) % 1;
+      const sx = x + Math.sin(time * 2 + i + seed * 5) * 7 + sp * 16;
+      const sy = topY - 10 - sp * 42;
+      const sr = 5.5 + sp * 9.5;
+      ctx.fillStyle = darkSmoke
+        ? `rgba(110, 100, 98, ${(1 - sp) * 0.45})`
+        : `rgba(238, 234, 228, ${(1 - sp) * 0.44})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawBuilding(ctx, p, time) {
+    const isSun = p.factionId === "sunforged";
+    const v = p.variant || "cottage_a";
+    const x = p.x;
+    const y = p.y;
+    const hw = p.hw || 62;
+    const wallTop = y - 22;
+    const wallBot = y + 36;
+    const wallW = hw * 2;
+
+    // Soft ground ambient shadow
+    ctx.fillStyle = "rgba(10, 8, 14, 0.34)";
+    ctx.beginPath();
+    ctx.ellipse(x + 4, wallBot + 4, hw + 16, 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Optional chimney behind roof
+    if (v === "cottage_a" || v === "tavern") {
+      drawChimney(ctx, x + hw * 0.55, y - 74, 34, time, x * 0.01, false);
+    } else if (v === "smithy") {
+      drawChimney(ctx, x - hw * 0.48, y - 82, 42, time, x * 0.02, true);
+    }
+
+    // Main Wall Body
+    const wallCol = isSun ? "#efe3c8" : "#42373c";
+    const timberCol = isSun ? "#784c28" : "#261d20";
+    roundRectPath(ctx, x - hw, wallTop, wallW, wallBot - wallTop, 5);
+    fillStroke(ctx, wallCol, INK, 2.6);
+
+    // Stone foundation plinth along bottom of wall
+    roundRectPath(ctx, x - hw - 2, wallBot - 11, wallW + 4, 11, 3);
+    fillStroke(ctx, isSun ? "#9e9589" : "#2e2629", INK, 2.2);
+
+    // Half-timber vertical & diagonal beams (or Ashbound iron bands & glowing ember runes!)
+    ctx.strokeStyle = timberCol;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(x - hw + 4, wallTop); ctx.lineTo(x - hw + 4, wallBot - 11);
+    ctx.moveTo(x + hw - 4, wallTop); ctx.lineTo(x + hw - 4, wallBot - 11);
+    ctx.moveTo(x - hw, wallTop + 3); ctx.lineTo(x + hw, wallTop + 3);
+    if (v === "cottage_b" || v === "tavern") {
+      ctx.moveTo(x - hw + 4, wallTop + 4); ctx.lineTo(x - hw + 24, wallBot - 11);
+      ctx.moveTo(x + hw - 4, wallTop + 4); ctx.lineTo(x + hw - 24, wallBot - 11);
+    }
+    ctx.stroke();
+
+    if (!isSun) {
+      // Glowing volcanic rune seams on Ashbound masonry
+      ctx.strokeStyle = "rgba(255, 110, 45, 0.55)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x - hw + 10, wallBot - 6); ctx.lineTo(x - hw + 28, wallBot - 6);
+      ctx.moveTo(x + hw - 28, wallBot - 6); ctx.lineTo(x + hw - 10, wallBot - 6);
+      ctx.stroke();
+    }
+
+    // Variant-specific architectural details!
+    if (v === "sanctum") {
+      // Grand Guild Hall / Trainer's Sanctum
+      drawArchedDoor(ctx, x, wallBot, 32, 38, isSun);
+      drawWindow(ctx, x - hw + 16, wallTop + 14, 18, 20, isSun, false);
+      drawWindow(ctx, x + hw - 34, wallTop + 14, 18, 20, isSun, false);
+      drawShingledRoof(ctx, x, y - 88, wallTop + 2, hw + 4, isSun, "sanctum");
+
+      // Glowing stained-glass circular rose window in upper gable
       ctx.save();
-      ctx.fillStyle = `rgba(255, 224, 110, ${0.24 + Math.sin(time * 5) * 0.1})`;
+      ctx.shadowColor = isSun ? "#ffd859" : "#ff6629";
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(x, y - 46, 13, 0, Math.PI * 2);
+      fillStroke(ctx, isSun ? "#ffe270" : "#ff7338", INK, 2.4);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x - 12, y - 46); ctx.lineTo(x + 12, y - 46);
+      ctx.moveTo(x, y - 58); ctx.lineTo(x, y - 34);
+      ctx.stroke();
+      ctx.restore();
+
+      // Golden / Obsidian spire finial on roof peak
+      ctx.beginPath();
+      ctx.moveTo(x, y - 104);
+      ctx.lineTo(x + 5, y - 88);
+      ctx.lineTo(x - 5, y - 88);
+      ctx.closePath();
+      fillStroke(ctx, isSun ? "#ffd24d" : "#ff7038", INK, 2.0);
+    } else if (v === "smithy") {
+      // Blacksmith's Workshop + Glowing Brick Forge + Cartoon Anvil!
+      drawArchedDoor(ctx, x - 18, wallBot, 24, 33, isSun);
+      drawWindow(ctx, x - hw + 14, wallTop + 15, 16, 16, isSun, false);
+
+      // Stone forge hearth built into right half of workshop
+      roundRectPath(ctx, x + 12, wallTop + 8, 44, 46, 4);
+      fillStroke(ctx, "#5c534f", INK, 2.3);
+      // Glowing furnace mouth with pulsing coals
+      const coalGlow = 0.75 + Math.sin(time * 8) * 0.2;
+      ctx.fillStyle = `rgba(255, 115, 30, ${coalGlow})`;
+      ctx.shadowColor = "#ff5900";
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(x + 34, wallBot - 8, 12, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      drawShingledRoof(ctx, x, y - 74, wallTop + 2, hw + 2, isSun, "smithy");
+
+      // Iron Anvil on wooden stump out front-right of Smithy
+      const ax = x + 48;
+      const ay = wallBot + 8;
+      roundRectPath(ctx, ax - 7, ay - 6, 14, 10, 2);
+      fillStroke(ctx, "#784c28", INK, 1.8);
+      ctx.beginPath();
+      ctx.moveTo(ax - 12, ay - 11);
+      ctx.lineTo(ax + 10, ay - 11);
+      ctx.lineTo(ax + 15, ay - 8);
+      ctx.lineTo(ax + 7, ay - 6);
+      ctx.lineTo(ax - 7, ay - 6);
+      ctx.closePath();
+      fillStroke(ctx, "#7a828c", INK, 1.9);
+    } else if (v === "tavern") {
+      // Cozy Village Tavern / Inn + Swinging Signboard + Oak Ale Barrels!
+      drawArchedDoor(ctx, x, wallBot, 28, 35, isSun);
+      drawWindow(ctx, x - hw + 16, wallTop + 14, 22, 18, isSun, true);
+      drawWindow(ctx, x + hw - 38, wallTop + 14, 22, 18, isSun, true);
+      drawShingledRoof(ctx, x, y - 82, wallTop + 2, hw + 4, isSun, "tavern");
+
+      // Hanging swinging wooden Tavern Signboard on right eave
+      const signSway = Math.sin(time * 2.6) * 2.5;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x + hw - 2, wallTop + 8);
+      ctx.lineTo(x + hw + 22, wallTop + 8);
+      ctx.stroke();
+      roundRectPath(ctx, x + hw + 6 + signSway * 0.4, wallTop + 12, 20, 16, 3);
+      fillStroke(ctx, "#b87a3d", INK, 2.0);
+      ctx.fillStyle = "#ffe694";
+      ctx.beginPath();
+      ctx.arc(x + hw + 16 + signSway * 0.4, wallTop + 20, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Two cartoon oak ale barrels stacked beside Tavern porch
+      for (const bx of [x - hw - 10, x - hw + 4]) {
+        roundRectPath(ctx, bx - 7, wallBot - 15, 14, 17, 4);
+        fillStroke(ctx, "#8c5528", INK, 1.9);
+        ctx.strokeStyle = "#454a52";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(bx - 6.5, wallBot - 10); ctx.lineTo(bx + 6.5, wallBot - 10);
+        ctx.moveTo(bx - 6.5, wallBot - 3); ctx.lineTo(bx + 6.5, wallBot - 3);
+        ctx.stroke();
+      }
+    } else if (v === "cottage_b") {
+      // Homestead Cottage with Attic Dormer & Stacked Firewood Logs
+      drawArchedDoor(ctx, x - 6, wallBot, 24, 32, isSun);
+      drawWindow(ctx, x - hw + 14, wallTop + 14, 16, 16, isSun, true);
+      drawWindow(ctx, x + 20, wallTop + 14, 18, 16, isSun, true);
+      drawShingledRoof(ctx, x, y - 74, wallTop + 2, hw + 2, isSun, "cottage_b");
+
+      // Cute attic dormer window in roof
+      ctx.beginPath();
+      ctx.moveTo(x - 14, y - 34);
+      ctx.lineTo(x, y - 50);
+      ctx.lineTo(x + 14, y - 34);
+      ctx.closePath();
+      fillStroke(ctx, wallCol, INK, 2.1);
+      ctx.beginPath();
+      ctx.arc(x, y - 39, 5, 0, Math.PI * 2);
+      fillStroke(ctx, "#ffd875", INK, 1.7);
+
+      // Stacked firewood logs beside right wall
+      for (let lx = 0; lx < 3; lx++) {
+        ctx.beginPath();
+        ctx.arc(x + hw + 5 + lx * 6, wallBot - 4, 4, 0, Math.PI * 2);
+        fillStroke(ctx, "#784a24", INK, 1.6);
+      }
+    } else {
+      // Classic Storybook Cottage (cottage_a)
+      drawArchedDoor(ctx, x, wallBot, 24, 32, isSun);
+      drawWindow(ctx, x - hw + 14, wallTop + 14, 17, 17, isSun, true);
+      drawWindow(ctx, x + hw - 31, wallTop + 14, 17, 17, isSun, true);
+      drawShingledRoof(ctx, x, y - 74, wallTop + 2, hw + 2, isSun, "cottage_a");
+    }
+  }
+
+  // =========================================================================
+  // CARTOON TREES, FOUNTAIN, WAR-GATE ARCHWAY, CHEST & PROPS
+  // =========================================================================
+  function drawSingleProp(ctx, p, primary, accent, time) {
+    if (p.type === "building" || p.type === "cottage") {
+      drawBuilding(ctx, p, time);
+      return;
+    }
+
+    if (p.type === "tree") {
+      const isSun = p.factionId === "sunforged";
+      const sway = Math.sin(time * 1.8 + p.x * 0.03) * 3;
+      const r = p.r || 36;
+
+      // Ground shadow
+      ctx.fillStyle = "rgba(10, 8, 14, 0.3)";
+      ctx.beginPath();
+      ctx.ellipse(p.x + 5, p.y + 18, r * 0.78, r * 0.32, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Flared cartoon tree trunk with roots
+      ctx.beginPath();
+      ctx.moveTo(p.x - 11, p.y + 18);
+      ctx.quadraticCurveTo(p.x - 6, p.y + 4, p.x - 6, p.y - 14);
+      ctx.lineTo(p.x + 6, p.y - 14);
+      ctx.quadraticCurveTo(p.x + 6, p.y + 4, p.x + 11, p.y + 18);
+      ctx.closePath();
+      fillStroke(ctx, isSun ? "#6e4929" : "#3d2b29", INK, 2.3);
+
+      // 3-layer puffy cartoon foliage clouds
+      const darkLeaf = isSun ? "#2b6331" : "#4a2224";
+      const midLeaf  = isSun ? "#40873c" : "#783128";
+      const topLeaf  = isSun ? "#63b349" : "#a8462c";
+
+      const blobs = [
+        { ox: -r * 0.45 + sway * 0.7, oy: -20, rad: r * 0.65, col: darkLeaf },
+        { ox:  r * 0.45 + sway * 0.7, oy: -20, rad: r * 0.62, col: darkLeaf },
+        { ox:  sway,                  oy: -30, rad: r * 0.82, col: midLeaf },
+        { ox: -r * 0.22 + sway * 1.1, oy: -38, rad: r * 0.56, col: topLeaf }
+      ];
+      blobs.forEach((b) => {
+        ctx.beginPath();
+        ctx.arc(p.x + b.ox, p.y + b.oy, b.rad, 0, Math.PI * 2);
+        fillStroke(ctx, b.col, INK, 2.3);
+      });
+      return;
+    }
+
+    if (p.type === "fountain") {
+      const isSun = p.factionId === "sunforged";
+      // Shadow
+      ctx.fillStyle = "rgba(10, 8, 14, 0.32)";
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 16, 66, 36, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Carved stone outer rim
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 56, 0, Math.PI * 2);
+      fillStroke(ctx, isSun ? "#a8a095" : "#4f464a", INK, 2.8);
+
+      // Stone block joints around rim
+      ctx.strokeStyle = "rgba(25, 18, 16, 0.4)";
+      ctx.lineWidth = 1.8;
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(p.x + Math.cos(a) * 45, p.y + Math.sin(a) * 45);
+        ctx.lineTo(p.x + Math.cos(a) * 56, p.y + Math.sin(a) * 56);
+        ctx.stroke();
+      }
+
+      // Sparkling water / glowing ember-spring pool
+      const waterG = ctx.createRadialGradient(p.x, p.y, 6, p.x, p.y, 46);
+      waterG.addColorStop(0, isSun ? "#d4fbff" : "#ffd085");
+      waterG.addColorStop(0.6, isSun ? "#43b0d6" : "#db5c26");
+      waterG.addColorStop(1, isSun ? "#1f6285" : "#611f14");
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 45, 0, Math.PI * 2);
+      fillStroke(ctx, waterG, INK, 2.0);
+
+      // Expanding ripple rings
+      for (let k = 0; k < 2; k++) {
+        const rp = (time * 0.75 + k * 0.5) % 1;
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - rp) * 0.55})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 12 + rp * 30, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Sculpted central stone chalice spire & animated arcing water jets!
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
+      fillStroke(ctx, isSun ? "#cfc7ba" : "#63575c", INK, 2.2);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 8, 9, 0, Math.PI * 2);
+      fillStroke(ctx, isSun ? "#f5c84c" : "#ff7738", INK, 2.0);
+
+      // 4 animated arcing water / lava spouts
+      ctx.strokeStyle = isSun ? "rgba(220, 252, 255, 0.85)" : "rgba(255, 210, 120, 0.85)";
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = "round";
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.78;
+        const reach = 25 + Math.sin(time * 7 + i) * 3;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - 10);
+        ctx.quadraticCurveTo(
+          p.x + Math.cos(a) * reach * 0.6,
+          p.y - 22,
+          p.x + Math.cos(a) * reach,
+          p.y + Math.sin(a) * reach * 0.75
+        );
+        ctx.stroke();
+      }
+      return;
+    }
+
+    if (p.type === "stone") {
+      const r = p.r || 18;
+      ctx.fillStyle = "rgba(10, 8, 14, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(p.x + 3, p.y + 8, r * 1.05, r * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Faceted cartoon boulder
+      ctx.beginPath();
+      ctx.moveTo(p.x - r, p.y + 4);
+      ctx.lineTo(p.x - r * 0.7, p.y - r * 0.65);
+      ctx.lineTo(p.x + r * 0.2, p.y - r * 0.8);
+      ctx.lineTo(p.x + r * 0.95, p.y - r * 0.2);
+      ctx.lineTo(p.x + r * 0.8, p.y + r * 0.55);
+      ctx.lineTo(p.x - r * 0.4, p.y + r * 0.6);
+      ctx.closePath();
+      fillStroke(ctx, "#736b65", INK, 2.2);
+
+      // Top highlight facet
+      ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+      ctx.beginPath();
+      ctx.moveTo(p.x - r * 0.58, p.y - r * 0.55);
+      ctx.lineTo(p.x + r * 0.18, p.y - r * 0.68);
+      ctx.lineTo(p.x + r * 0.5, p.y - r * 0.15);
+      ctx.lineTo(p.x - r * 0.3, p.y - r * 0.1);
+      ctx.closePath();
+      ctx.fill();
+      return;
+    }
+
+    if (p.type === "bush") {
+      const isSun = p.factionId === "sunforged";
+      const r = p.r || 16;
+      ctx.fillStyle = "rgba(10, 8, 14, 0.26)";
+      ctx.beginPath();
+      ctx.ellipse(p.x + 2, p.y + 8, r * 1.1, r * 0.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const c1 = isSun ? "#316934" : "#4a2524";
+      const c2 = isSun ? "#4d9441" : "#78352a";
+      for (const [ox, oy, rr, col] of [
+        [-r * 0.45, 1, r * 0.68, c1],
+        [ r * 0.45, 1, r * 0.65, c1],
+        [ 0, -4, r * 0.82, c2]
+      ]) {
+        ctx.beginPath();
+        ctx.arc(p.x + ox, p.y + oy, rr, 0, Math.PI * 2);
+        fillStroke(ctx, col, INK, 2.1);
+      }
+      // Cute berries / ember buds
+      for (const [bx, by] of [[-5, -4], [6, -2], [1, -9]]) {
+        ctx.fillStyle = isSun ? "#ff5c5c" : "#ff8d3b";
+        ctx.beginPath();
+        ctx.arc(p.x + bx, p.y + by, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+
+    if (p.type === "banner") {
+      ctx.fillStyle = "rgba(10, 8, 14, 0.32)";
+      ctx.beginPath();
+      ctx.ellipse(p.x + 3, p.y + 10, 14, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Timber pole & crossbar
+      roundRectPath(ctx, p.x - 3, p.y - 50, 6, 60, 2);
+      fillStroke(ctx, "#664326", INK, 2.0);
+      roundRectPath(ctx, p.x - 15, p.y - 46, 30, 5, 2);
+      fillStroke(ctx, "#855934", INK, 1.8);
+
+      // Fluttering swallowtail cloth flag
+      const sway = Math.sin(time * 3.4 + p.x) * 4;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 11, p.y - 41);
+      ctx.lineTo(p.x + 11, p.y - 41);
+      ctx.lineTo(p.x + 12 + sway, p.y - 11);
+      ctx.lineTo(p.x + sway * 0.7, p.y - 19);
+      ctx.lineTo(p.x - 10 + sway, p.y - 11);
+      ctx.closePath();
+      fillStroke(ctx, primary, INK, 2.0);
+
+      // Golden spearhead finial
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 52, 4, 0, Math.PI * 2);
+      fillStroke(ctx, "#ffd65c", INK, 1.6);
+      return;
+    }
+
+    if (p.type === "brazier") {
+      ctx.fillStyle = "rgba(10, 8, 14, 0.32)";
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 10, 13, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Iron tripod bowl
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 11.5, 0, Math.PI);
+      ctx.closePath();
+      fillStroke(ctx, "#383236", INK, 2.2);
+      roundRectPath(ctx, p.x - 13, p.y - 3, 26, 4.5, 2);
+      fillStroke(ctx, "#52494f", INK, 1.9);
+
+      // Soft warm ambient fire glow
+      const flick = 8 + Math.sin(time * 11 + p.x) * 2.2;
+      const g = ctx.createRadialGradient(p.x, p.y - 6, 2, p.x, p.y - 6, flick * 3.4);
+      g.addColorStop(0, "rgba(255, 224, 125, 0.75)");
+      g.addColorStop(0.45, "rgba(255, 115, 35, 0.25)");
+      g.addColorStop(1, "rgba(255, 80, 20, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 6, flick * 3.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cartoon layered flame tongue
+      const sway = Math.sin(time * 13 + p.x) * 2.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 8, p.y - 2);
+      ctx.quadraticCurveTo(p.x - 9, p.y - 14, p.x + sway, p.y - 14 - flick * 0.8);
+      ctx.quadraticCurveTo(p.x + 9, p.y - 14, p.x + 8, p.y - 2);
+      ctx.closePath();
+      fillStroke(ctx, accent, INK, 1.8);
+
+      ctx.fillStyle = "#fff2a6";
+      ctx.beginPath();
+      ctx.arc(p.x + sway * 0.3, p.y - 6, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawChest(ctx, ch, time, nearChest) {
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 8, 14, 0.34)";
+    ctx.beginPath();
+    ctx.ellipse(ch.x, ch.y + 13, 23, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!ch.opened) {
+      const pulse = 1 + Math.sin(time * 5.5) * 0.06;
+      ctx.fillStyle = `rgba(255, 224, 110, ${0.22 + Math.sin(time * 5) * 0.08})`;
       ctx.beginPath();
       ctx.arc(ch.x, ch.y, 32 * pulse, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#8a5321";
-      ctx.fillRect(ch.x - 18, ch.y - 12, 36, 24);
-      ctx.strokeStyle = "#ffd65c";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(ch.x - 18, ch.y - 12, 36, 24);
-      ctx.fillStyle = "#ffe47a";
-      ctx.fillRect(ch.x - 4, ch.y - 3, 8, 8);
-      ctx.font = "bold 11px Segoe UI, sans-serif";
+
+      // Cartoon RPG Chest Base
+      roundRectPath(ctx, ch.x - 19, ch.y - 6, 38, 18, 4);
+      fillStroke(ctx, "#8f5422", INK, 2.3);
+
+      // Curved Domed Chest Lid
+      ctx.beginPath();
+      ctx.moveTo(ch.x - 20, ch.y - 5);
+      ctx.quadraticCurveTo(ch.x - 20, ch.y - 18, ch.x, ch.y - 18);
+      ctx.quadraticCurveTo(ch.x + 20, ch.y - 18, ch.x + 20, ch.y - 5);
+      ctx.closePath();
+      fillStroke(ctx, "#ab672c", INK, 2.3);
+
+      // Gold reinforcement bands & padlock clasp
+      ctx.fillStyle = "#ffd24d";
+      ctx.fillRect(ch.x - 13, ch.y - 16, 4, 27);
+      ctx.fillRect(ch.x + 9, ch.y - 16, 4, 27);
+      roundRectPath(ctx, ch.x - 4.5, ch.y - 8, 9, 9, 2.5);
+      fillStroke(ctx, "#ffe47a", INK, 1.8);
+
+      ctx.font = "bold 11px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillStyle = nearChest ? "#fff4bd" : "#ffd65c";
-      ctx.fillText(nearChest ? "Press F (+50g)" : "Supply Chest", ch.x, ch.y - 24);
-      ctx.restore();
+      ctx.fillStyle = nearChest ? "#fff6c4" : "#ffd866";
+      ctx.shadowColor = "#000";
+      ctx.shadowBlur = 4;
+      ctx.fillText(nearChest ? "Press F (+50g)" : "Supply Chest", ch.x, ch.y - 25);
     } else {
-      ctx.fillStyle = "#543214";
-      ctx.fillRect(ch.x - 16, ch.y - 8, 32, 18);
-      ctx.font = "10px Segoe UI, sans-serif";
+      // Opened chest with flipped lid & glinting velvet interior!
+      roundRectPath(ctx, ch.x - 18, ch.y - 19, 36, 12, 4);
+      fillStroke(ctx, "#6e3f19", INK, 2.1);
+      roundRectPath(ctx, ch.x - 19, ch.y - 6, 38, 17, 4);
+      fillStroke(ctx, "#78451c", INK, 2.2);
+      ctx.fillStyle = "#5c1922";
+      ctx.fillRect(ch.x - 15, ch.y - 8, 30, 5);
+
+      ctx.font = "bold 10px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillStyle = "#a89f8d";
-      ctx.fillText("Opened", ch.x, ch.y - 18);
+      ctx.fillStyle = "#bfb5a2";
+      ctx.fillText("Looted", ch.x, ch.y - 24);
+    }
+    ctx.restore();
+  }
+
+  function drawWarGate(ctx, pt, faction, time, nearPortal) {
+    const isSun = faction.id === "sunforged";
+    const x = pt.x;
+    const y = pt.y;
+
+    ctx.save();
+    // Stone dais steps under gate
+    ctx.fillStyle = "rgba(10, 8, 14, 0.38)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 36, 64, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    roundRectPath(ctx, x - 54, y + 20, 108, 16, 6);
+    fillStroke(ctx, isSun ? "#9e968b" : "#3d3539", INK, 2.4);
+
+    // Swirling Cartoon Dimensional Rift Vortex inside Stone Archway!
+    const gp = 1 + Math.sin(time * 4) * 0.05;
+    const vortexG = ctx.createRadialGradient(x, y - 14, 4, x, y - 14, 44 * gp);
+    vortexG.addColorStop(0, "#ffffff");
+    vortexG.addColorStop(0.35, isSun ? "#7be8ff" : "#ffb547");
+    vortexG.addColorStop(0.75, isSun ? "#3878ff" : "#e03c1f");
+    vortexG.addColorStop(1, "#12091c");
+    ctx.beginPath();
+    ctx.ellipse(x, y - 12, 32, 44, 0, 0, Math.PI * 2);
+    fillStroke(ctx, vortexG, INK, 2.2);
+
+    // Rotating magic spiral rings inside portal
+    ctx.save();
+    ctx.translate(x, y - 12);
+    ctx.rotate(time * 2.2);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 21, 30, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Carved Stone Archway Pillars & Keystone Arch
+    const stoneCol = isSun ? "#bfb6a8" : "#4f4347";
+    // Left & right pillars
+    roundRectPath(ctx, x - 48, y - 46, 18, 70, 4);
+    fillStroke(ctx, stoneCol, INK, 2.5);
+    roundRectPath(ctx, x + 30, y - 46, 18, 70, 4);
+    fillStroke(ctx, stoneCol, INK, 2.5);
+
+    // Glowing carved runes on pillars
+    ctx.fillStyle = nearPortal ? "#ffffff" : faction.primary;
+    for (const px of [x - 39, x + 39]) {
+      ctx.beginPath();
+      ctx.arc(px, y - 22, 3, 0, Math.PI * 2);
+      ctx.arc(px, y - 6, 3, 0, Math.PI * 2);
+      ctx.arc(px, y + 10, 3, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // 4. Glowing War-Gate Portal (leads straight to Stage 1 Battle!)
-    const pt = village.portal;
-    ctx.save();
-    const gp = 1 + Math.sin(time * 4) * 0.07;
-    const glowG = ctx.createRadialGradient(pt.x, pt.y, 8, pt.x, pt.y, 76 * gp);
-    glowG.addColorStop(0, "rgba(180, 245, 255, 0.85)");
-    glowG.addColorStop(0.5, faction.glow);
-    glowG.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = glowG;
+    // Heavy Stone Arch Lintels & Keystone Crest
     ctx.beginPath();
-    ctx.arc(pt.x, pt.y, 76 * gp, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = nearPortal ? "#ffffff" : "#9cf0ff";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, 44 * gp, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.font = "28px serif";
+    ctx.arc(x, y - 42, 45, Math.PI, 0);
+    ctx.arc(x, y - 42, 29, 0, Math.PI, true);
+    ctx.closePath();
+    fillStroke(ctx, stoneCol, INK, 2.6);
+
+    // Keystone emblem at top of arch
+    roundRectPath(ctx, x - 11, y - 93, 22, 18, 4);
+    fillStroke(ctx, faction.primary, INK, 2.2);
+
+    // Labels
+    ctx.font = "bold 13.5px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("⚔️", pt.x, pt.y);
-    ctx.font = "bold 13px Segoe UI, sans-serif";
     ctx.fillStyle = "#ffffff";
-    ctx.fillText("War-Gate", pt.x, pt.y - 54);
-    ctx.font = "11px Segoe UI, sans-serif";
-    ctx.fillStyle = "#bcefff";
-    ctx.fillText("Enter to begin battle →", pt.x, pt.y + 56);
+    ctx.shadowColor = "#000";
+    ctx.shadowBlur = 5;
+    ctx.fillText("WAR-GATE", x, y - 103);
+    ctx.font = "bold 11px 'Segoe UI', sans-serif";
+    ctx.fillStyle = nearPortal ? "#fff6b3" : "#bcefff";
+    ctx.fillText("Step into the Rift to Battle →", x, y + 52);
     ctx.restore();
   }
 
-  function drawTrainer(ctx, trainer, faction, time, canTrainNew, isNear) {
-    // Glowing sanctuary ring
-    ctx.save();
-    ctx.strokeStyle = isNear ? "#ffe680" : faction.primary;
-    ctx.lineWidth = isNear ? 3 : 2;
-    ctx.globalAlpha = 0.45 + Math.sin(time * 3) * 0.2;
-    ctx.beginPath();
-    ctx.arc(trainer.x, trainer.y, 46, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+  function getPropSortY(p) {
+    if (p.type === "building" || p.type === "cottage") return p.y + 36;
+    if (p.type === "fountain") return p.y + 18;
+    if (p.type === "tree") return p.y + 18;
+    if (p.type === "banner" || p.type === "brazier") return p.y + 10;
+    return p.y + 8;
+  }
 
-    // Shadow
-    ctx.fillStyle = "rgba(0,0,0,0.4)";
-    ctx.beginPath();
-    ctx.ellipse(trainer.x, trainer.y + 18, 19, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
+  // Legacy bulk helper (kept for compatibility)
+  function drawProps(ctx, props, primary, accent, time) {
+    props.forEach((p) => drawSingleProp(ctx, p, primary, accent, time));
+  }
 
-    // Robed body
-    ctx.fillStyle = faction.id === "sunforged" ? "#3b5280" : "#5c241c";
-    ctx.beginPath();
-    ctx.arc(trainer.x, trainer.y, 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = faction.primary;
-    ctx.lineWidth = 3;
-    ctx.stroke();
+  // =========================================================================
+  // SMOOTH 2.5D SOLID COLLISION (Buildings, Fountain, Tree Trunks, Boulders)
+  // =========================================================================
+  function pushCircleFromAABB(entity, r, minX, minY, maxX, maxY) {
+    const cx = Math.max(minX, Math.min(entity.x, maxX));
+    const cy = Math.max(minY, Math.min(entity.y, maxY));
+    const dx = entity.x - cx;
+    const dy = entity.y - cy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= r * r) return;
 
-    // Tome emblem
-    ctx.font = "18px serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("📖", trainer.x, trainer.y);
-
-    // Floating trainable ability icon above head
-    const bob = Math.sin(time * 4) * 4;
-    if (canTrainNew) {
-      ctx.font = "bold 24px Georgia, serif";
-      ctx.fillStyle = "#ffe26a";
-      ctx.shadowColor = "#ffaa00";
-      ctx.shadowBlur = 12;
-      ctx.fillText("!", trainer.x, trainer.y - 42 + bob);
-      ctx.shadowBlur = 0;
+    if (d2 > 0.0001) {
+      const d = Math.sqrt(d2);
+      entity.x += (dx / d) * (r - d);
+      entity.y += (dy / d) * (r - d);
     } else {
-      ctx.font = "16px serif";
-      ctx.fillText("✦", trainer.x, trainer.y - 38 + bob);
+      // Center inside box — push out nearest edge
+      const left = entity.x - minX;
+      const right = maxX - entity.x;
+      const top = entity.y - minY;
+      const bottom = maxY - entity.y;
+      const m = Math.min(left, right, top, bottom);
+      if (m === left) entity.x = minX - r;
+      else if (m === right) entity.x = maxX + r;
+      else if (m === top) entity.y = minY - r;
+      else entity.y = maxY + r;
     }
-
-    // Nameplate
-    ctx.font = "bold 12px Segoe UI, sans-serif";
-    ctx.fillStyle = "#ffe89e";
-    ctx.textAlign = "center";
-    ctx.fillText(faction.trainer.name, trainer.x, trainer.y - 24);
-    ctx.font = "10px Segoe UI, sans-serif";
-    ctx.fillStyle = "#d9d0be";
-    ctx.fillText("<Ability Trainer>", trainer.x, trainer.y + 32);
   }
 
-  return { drawStorySlide, buildStageProps, drawGround, drawProps, drawTrainer, drawVillageEntities };
+  function pushCircleFromCircle(entity, r, ox, oy, orad) {
+    const dx = entity.x - ox;
+    const dy = entity.y - oy;
+    const minD = r + orad;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= minD * minD) return;
+    const d = Math.sqrt(d2) || 0.01;
+    entity.x += (dx / d) * (minD - d);
+    entity.y += (dy / d) * (minD - d);
+  }
+
+  function resolveWorldCollisions(entity, radius, props, world) {
+    for (const p of props) {
+      if (p.type === "building" || p.type === "cottage") {
+        const hw = p.hw || 58;
+        // Collide only with the lower wall base so characters can walk behind upper roofs!
+        pushCircleFromAABB(entity, radius, p.x - hw, p.y - 16, p.x + hw, p.y + 34);
+      } else if (p.type === "fountain") {
+        pushCircleFromCircle(entity, radius, p.x, p.y + 2, 53);
+      } else if (p.type === "tree") {
+        // Collide only with the tree trunk so characters can walk under/behind leafy canopies!
+        pushCircleFromCircle(entity, radius, p.x, p.y + 12, 11);
+      } else if (p.type === "stone") {
+        pushCircleFromCircle(entity, radius, p.x, p.y + 2, (p.r || 16) * 0.65);
+      }
+    }
+    entity.x = Math.max(40, Math.min(world.width - 40, entity.x));
+    entity.y = Math.max(40, Math.min(world.height - 40, entity.y));
+  }
+
+  return {
+    drawStorySlide,
+    buildStageProps,
+    drawGround,
+    drawProps,
+    drawSingleProp,
+    drawChest,
+    drawWarGate,
+    getPropSortY,
+    resolveWorldCollisions
+  };
 })();
