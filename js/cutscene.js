@@ -22,6 +22,7 @@ const Cutscene = (() => {
       panels: [
         {
           img: loadImg("assets/story_sun_1.jpg"),
+          voice: "assets/audio/sun_1.mp3",
           chapter: "Chapter I • Golden Peace",
           text: "Under King Aurelian, the sunlit markets of Dawnspire flourished in peace.",
           zoomFrom: 1.03, zoomTo: 1.11, panFromX: -18, panToX: 18, panFromY: -4, panToY: 4,
@@ -29,6 +30,7 @@ const Cutscene = (() => {
         },
         {
           img: loadImg("assets/story_sun_2.jpg"),
+          voice: "assets/audio/sun_2.mp3",
           chapter: "Chapter II • The Rift Opens",
           text: "Then a violet rift tore through the Great Hall—and Vaelgor's Ashbound marched out.",
           zoomFrom: 1.10, zoomTo: 1.02, panFromX: 0, panToX: 0, panFromY: -10, panToY: 6,
@@ -36,6 +38,7 @@ const Cutscene = (() => {
         },
         {
           img: loadImg("assets/story_sun_3.jpg"),
+          voice: "assets/audio/sun_3.mp3",
           chapter: "Chapter III • Night of Embers",
           text: "Dawnspire burned. King Aurelian stood in the smoke to shield the last of his people.",
           zoomFrom: 1.04, zoomTo: 1.12, panFromX: 16, panToX: -16, panFromY: 4, panToY: -4,
@@ -43,6 +46,7 @@ const Cutscene = (() => {
         },
         {
           img: loadImg("assets/story_sun_4.jpg"),
+          voice: "assets/audio/sun_4.mp3",
           chapter: "Chapter IV • Clash of Crowns",
           text: "Beneath a crimson eclipse, King Aurelian and King Vaelgor struck the blow that shattered both realms.",
           zoomFrom: 1.02, zoomTo: 1.13, panFromX: -12, panToX: 12, panFromY: 0, panToY: -6,
@@ -50,6 +54,7 @@ const Cutscene = (() => {
         },
         {
           img: loadImg("assets/story_sun_5.jpg"),
+          voice: "assets/audio/sun_5.mp3",
           chapter: "Chapter V • Oath of Dawn",
           text: "You survived. Take up the golden blade, march through the War-Gate, and avenge King Aurelian.",
           zoomFrom: 1.08, zoomTo: 1.01, panFromX: 0, panToX: 0, panFromY: 8, panToY: -6,
@@ -63,6 +68,7 @@ const Cutscene = (() => {
       panels: [
         {
           img: loadImg("assets/story_ash_1.jpg"),
+          voice: "assets/audio/ash_1.mp3",
           chapter: "Chapter I • Ember Harmony",
           text: "Under King Vaelgor, the lantern bridges of Emberfall glowed in proud peace.",
           zoomFrom: 1.03, zoomTo: 1.11, panFromX: 18, panToX: -18, panFromY: -4, panToY: 4,
@@ -70,6 +76,7 @@ const Cutscene = (() => {
         },
         {
           img: loadImg("assets/story_ash_2.jpg"),
+          voice: "assets/audio/ash_2.mp3",
           chapter: "Chapter II • The Rift Opens",
           text: "Then a blinding golden rift cracked the Obsidian Hall—and Aurelian's knights poured through.",
           zoomFrom: 1.10, zoomTo: 1.02, panFromX: 0, panToX: 0, panFromY: -10, panToY: 6,
@@ -77,6 +84,7 @@ const Cutscene = (() => {
         },
         {
           img: loadImg("assets/story_ash_3.jpg"),
+          voice: "assets/audio/ash_3.mp3",
           chapter: "Chapter III • Bridges Ablaze",
           text: "Emberfall burned. King Vaelgor raised his molten axe to defend every last survivor.",
           zoomFrom: 1.04, zoomTo: 1.12, panFromX: -16, panToX: 16, panFromY: 4, panToY: -4,
@@ -84,6 +92,7 @@ const Cutscene = (() => {
         },
         {
           img: loadImg("assets/story_ash_4.jpg"),
+          voice: "assets/audio/ash_4.mp3",
           chapter: "Chapter IV • Clash of Crowns",
           text: "Beneath a crimson eclipse, King Vaelgor and King Aurelian struck the blow that shattered both realms.",
           zoomFrom: 1.02, zoomTo: 1.13, panFromX: 12, panToX: -12, panFromY: 0, panToY: -6,
@@ -91,6 +100,7 @@ const Cutscene = (() => {
         },
         {
           img: loadImg("assets/story_ash_5.jpg"),
+          voice: "assets/audio/ash_5.mp3",
           chapter: "Chapter V • Oath of Ash",
           text: "You survived. Grip the molten axe, step into the War-Gate, and avenge King Vaelgor.",
           zoomFrom: 1.08, zoomTo: 1.01, panFromX: 0, panToX: 0, panFromY: 8, panToY: -6,
@@ -124,7 +134,7 @@ const Cutscene = (() => {
     const tokenIdx = idx;
     AudioSFX.speakStory(panel.text, () => {
       if (active && panelIdx === tokenIdx) speechDone = true;
-    });
+    }, panel.voice);
   }
 
   function start(factionId, callback) {

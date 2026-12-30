@@ -39,7 +39,8 @@ const AudioSFX = (() => {
   let musicMuted = false;
   let musicDucked = false;
   let voiceMuted = false;
-  let activeUtterance = null;
+  let activeAudio = null;
+  const voiceCache = new Map();
   let stepIdx = 0;
 
   function createNoiseBuffer(c, dur = 1.0) {
@@ -321,50 +322,70 @@ const AudioSFX = (() => {
       });
       tone(isSun ? 880 : 784, 1.8, "sine", 0.045, null, 0.7);
     },
-    // Browser Speech Synthesis Narrator (zero external files!)
-    speakStory(text, onDone) {
+    // Studio-quality pre-recorded narrator MP3 playback (auto-ducks music!)
+    speakStory(text, onDone, audioSrc = null) {
       this.stopSpeech();
-      if (voiceMuted || typeof window === "undefined" || !("speechSynthesis" in window)) {
+      if (voiceMuted) {
         musicDucked = false;
         updateMusicGain();
         if (onDone) onDone();
         return;
       }
-      try {
-        const utt = new SpeechSynthesisUtterance(text);
-        const v = pickNarratorVoice();
-        if (v) utt.voice = v;
-        utt.lang = "en-US";
-        utt.rate = 0.91;
-        utt.pitch = 0.9;
-        utt.volume = 1.0;
 
-        activeUtterance = utt;
-        musicDucked = true;
-        updateMusicGain();
-
-        let finished = false;
-        const finish = () => {
-          if (finished) return;
-          finished = true;
-          if (activeUtterance === utt) {
-            activeUtterance = null;
-            musicDucked = false;
-            updateMusicGain();
+      if (audioSrc && typeof Audio !== "undefined") {
+        try {
+          let el = voiceCache.get(audioSrc);
+          if (!el) {
+            el = new Audio(audioSrc);
+            el.preload = "auto";
+            voiceCache.set(audioSrc, el);
           }
-          if (onDone) onDone();
-        };
-        utt.onend = finish;
-        utt.onerror = finish;
-        window.speechSynthesis.speak(utt);
-      } catch (_) {
-        musicDucked = false;
-        updateMusicGain();
-        if (onDone) onDone();
+          el.currentTime = 0;
+          el.volume = 1.0;
+          activeAudio = el;
+          musicDucked = true;
+          updateMusicGain();
+
+          let finished = false;
+          const finish = () => {
+            if (finished) return;
+            finished = true;
+            el.onended = null;
+            el.onerror = null;
+            if (activeAudio === el) {
+              activeAudio = null;
+              musicDucked = false;
+              updateMusicGain();
+            }
+            if (onDone) onDone();
+          };
+          el.onended = finish;
+          el.onerror = finish;
+          const p = el.play();
+          if (p && typeof p.catch === "function") {
+            p.catch(() => finish());
+          }
+          return;
+        } catch (_) {
+          // Fall through if Audio API unavailable
+        }
       }
+
+      // Silent fallback if no audio file available (e.g. headless test env)
+      musicDucked = false;
+      updateMusicGain();
+      if (onDone) onDone();
     },
     stopSpeech() {
-      activeUtterance = null;
+      if (activeAudio) {
+        try {
+          activeAudio.onended = null;
+          activeAudio.onerror = null;
+          activeAudio.pause();
+          activeAudio.currentTime = 0;
+        } catch (_) {}
+        activeAudio = null;
+      }
       musicDucked = false;
       updateMusicGain();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -372,13 +393,16 @@ const AudioSFX = (() => {
       }
     },
     pauseSpeech() {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        try { window.speechSynthesis.pause(); } catch (_) {}
+      if (activeAudio) {
+        try { activeAudio.pause(); } catch (_) {}
       }
     },
     resumeSpeech() {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        try { window.speechSynthesis.resume(); } catch (_) {}
+      if (activeAudio && !voiceMuted) {
+        try {
+          const p = activeAudio.play();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch (_) {}
       }
     },
     toggleVoice() {
