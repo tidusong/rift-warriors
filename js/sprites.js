@@ -1070,10 +1070,16 @@ const CartoonSprites = (() => {
     ctx.restore();
     ctx.restore();
 
-    // Crisp cartoon mini HP bar above enemy head
+    // Crisp cartoon mini HP bar & randomized ability archetype label
     const bw = 38;
     const by = y - 36 * sc;
     ctx.save();
+    if (e.archetype) {
+      ctx.font = "bold 9.5px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = e.archetype === "Mage" ? "#a8d8ff" : e.archetype === "Charger" ? "#ffcf70" : e.archetype === "Brute" ? "#ff9b85" : "#d6f5b0";
+      ctx.fillText(e.archetype, x, by - 4);
+    }
     roundRectPath(ctx, x - bw / 2 - 1, by - 1, bw + 2, 7, 3.5);
     fillStroke(ctx, "rgba(12, 10, 16, 0.78)", INK, 1.4);
     const pct = Math.max(0, Math.min(1, e.hp / e.maxHp));

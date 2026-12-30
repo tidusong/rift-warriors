@@ -1851,3 +1851,29 @@ html, body {
 @media (max-width: 700px) {
   .exp-layout { grid-template-columns: 1fr; }
 }
+
+/* ADMIN SKIP BUTTON & PASSWORD BOX */
+.admin-skip-btn {
+  background: linear-gradient(180deg, #ffe270, #d49628) !important;
+  color: #1b1208 !important;
+  border: 1.5px solid #fff2b3 !important;
+  font-weight: 800 !important;
+}
+
+.admin-auth-box {
+  margin: 0 18px 8px;
+  padding: 8px 12px;
+  border-radius: 5px;
+  background: #231d16;
+  border: 1.5px solid #d4ad55;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-auth-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f6d584;
+}

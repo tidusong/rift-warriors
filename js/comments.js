@@ -8,6 +8,7 @@ const CommentsBoard = (() => {
   let activeTab = "general"; // general | suggestions | report
   let onOpenCb = null;
   let onCloseCb = null;
+  let onAdminUnlockCb = null;
   let getDefaultName = () => "Adventurer";
 
   // Word-boundary profanity filter list (replaces matched words with exact-length '#' strings)
@@ -239,6 +240,20 @@ const CommentsBoard = (() => {
     const rawText = inputEl.value.trim();
     if (!rawText) return;
 
+    // Secret Admin unlock trigger in General Chat (never posted publicly!)
+    if (activeTab === "general" && rawText.toLowerCase() === "admin") {
+      inputEl.value = "";
+      const box = document.getElementById("adminAuthBox");
+      const passEl = document.getElementById("adminPassInput");
+      if (noteEl && noteEl.classList) noteEl.classList.add("hidden");
+      if (box && box.classList) box.classList.remove("hidden");
+      if (passEl) {
+        passEl.value = "";
+        if (passEl.focus) passEl.focus();
+      }
+      return;
+    }
+
     let locked = getLockedName();
     let nameCensored = false;
     if (!locked) {
@@ -327,7 +342,46 @@ const CommentsBoard = (() => {
   function init(opts = {}) {
     if (opts.onOpen) onOpenCb = opts.onOpen;
     if (opts.onClose) onCloseCb = opts.onClose;
+    if (opts.onAdminUnlock) onAdminUnlockCb = opts.onAdminUnlock;
     if (opts.getDefaultName) getDefaultName = opts.getDefaultName;
+
+    const tryAdminUnlock = () => {
+      const box = document.getElementById("adminAuthBox");
+      const passEl = document.getElementById("adminPassInput");
+      const noteEl = document.getElementById("commentFilterNote");
+      const val = passEl ? passEl.value : "";
+      if (val === "DanCode") {
+        if (box && box.classList) box.classList.add("hidden");
+        if (passEl) passEl.value = "";
+        if (noteEl) {
+          noteEl.textContent = "Admin Mode unlocked! Use the Skip (Admin) button in-game.";
+          noteEl.classList.remove("hidden");
+        }
+        if (typeof AudioSFX !== "undefined") AudioSFX.levelUp();
+        if (onAdminUnlockCb) onAdminUnlockCb();
+      } else {
+        if (noteEl) {
+          noteEl.textContent = "Incorrect admin password.";
+          noteEl.classList.remove("hidden");
+        }
+        if (typeof AudioSFX !== "undefined") AudioSFX.hit();
+      }
+    };
+    const unlockBtn = document.getElementById("btnAdminUnlock");
+    if (unlockBtn) unlockBtn.addEventListener("click", tryAdminUnlock);
+    const cancelBtn = document.getElementById("btnAdminCancel");
+    if (cancelBtn) {
+      cancelBtn.addEventListener("click", () => {
+        const box = document.getElementById("adminAuthBox");
+        if (box && box.classList) box.classList.add("hidden");
+      });
+    }
+    const passEl = document.getElementById("adminPassInput");
+    if (passEl) {
+      passEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); tryAdminUnlock(); }
+      });
+    }
 
     document.querySelectorAll(".comment-tab").forEach((btn) => {
       btn.addEventListener("click", () => {

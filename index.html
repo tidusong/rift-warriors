@@ -148,6 +148,7 @@
           <button id="btnOpenTrainer" class="mini-btn trainer-btn hidden">📖 Train Abilities (F)</button>
           <button id="btnOpenSpellbook" class="mini-btn">Spellbook (K)</button>
           <button id="btnOpenCommentsHud" class="mini-btn">💬 Comments</button>
+          <button id="btnAdminSkip" class="mini-btn admin-skip-btn hidden">⚡ Skip (Admin)</button>
           <button id="btnNextStage" class="mini-btn next-btn hidden">Advance ➔</button>
         </div>
       </div>
@@ -446,6 +447,13 @@
         <div id="commentList" class="comment-list"></div>
 
         <div id="commentFilterNote" class="comment-filter-note hidden"></div>
+
+        <div id="adminAuthBox" class="admin-auth-box hidden">
+          <span class="admin-auth-label">🔑 Enter Admin Password:</span>
+          <input id="adminPassInput" class="comment-name-input" type="password" placeholder="Password" autocomplete="off" />
+          <button id="btnAdminUnlock" class="pause-btn accent" style="padding:6px 14px;font-size:12.5px;">Unlock</button>
+          <button id="btnAdminCancel" class="pause-btn" style="padding:6px 10px;font-size:12px;">Cancel</button>
+        </div>
 
         <div class="comment-composer">
           <div class="comment-composer-top">

@@ -91,6 +91,8 @@
   let hoveredSide = "sunforged";
   let pendingFaction = null;
   let autoSaveTimer = 0;
+  let isAdmin = false; // Session-only Admin Mode (General Chat -> "admin" -> "DanCode")
+  let activeParkourIdx = 0;
 
   // Persistent Settings & Auto-Save (localStorage)
   const SETTINGS_KEY = "rift_warriors_settings_v1";
@@ -130,7 +132,8 @@
     };
   }
   function syncCompanionPresence() {
-    if (settings.playMode === "solo") {
+    const inBoss = faction && faction.stages[stageIdx] && faction.stages[stageIdx].boss;
+    if (settings.playMode === "solo" || inBoss) {
       companion = null;
     } else if (!companion) {
       companion = createCompanion();
@@ -643,6 +646,8 @@
     nearPortal = false;
 
     if (sc.isVillage) {
+      WORLD.width = 1700;
+      WORLD.height = 980;
       stageCleared = true; // Player can march to Stage 1 whenever ready!
       player.x = 220;
       player.y = WORLD.height / 2;
@@ -685,19 +690,25 @@
       toast(`Welcome to ${sc.name}! Speak with ${sc.elderName}, loot the chest, and train with ${faction.trainer.name}.`);
       AudioSFX.startVillageMusic();
     } else {
+      // Tighter, punchier combat arena for Waves 1, 2 & Boss!
+      WORLD.width = 1100;
+      WORLD.height = 680;
+      player.x = 180;
+      player.y = WORLD.height / 2;
       AudioSFX.stopTitleMusic();
-      trainer = { x: 220, y: WORLD.height / 2 - 115 };
+      trainer = { x: 110, y: WORLD.height / 2 - 110 };
       props = WorldArt.buildStageProps(WORLD.width, WORLD.height, stageIdx, faction.id, false);
 
       // Spawn enemies
       if (sc.boss) {
+        // Pure 1v1 Boss Duel: ONLY yourself and the Boss!
         const dc = getDiffCfg();
         const bHp = Math.round(sc.boss.hp * dc.hpMul);
         enemies.push({
           isBoss: true,
           name: sc.boss.name,
           title: sc.boss.title,
-          x: WORLD.width / 2 + 230,
+          x: WORLD.width - 240,
           y: WORLD.height / 2,
           r: 34,
           hp: bHp,
@@ -706,19 +717,15 @@
           dmg: Math.round(sc.boss.dmg * dc.dmgMul),
           color: sc.boss.color,
           atkCd: 0.9,
-          specialCd: 3.8,
+          specialCd: 3.6,
           hitFlash: 0
         });
-        // Two honor guards
-        for (let i = 0; i < 2; i++) {
-          spawnEnemy(WORLD.width / 2 + 120, WORLD.height / 2 + (i === 0 ? -160 : 160), sc, true);
-        }
-        toast(`${sc.boss.name} awaits! Defeat them to avenge ${faction.fallenKing}!`);
+        toast(`1v1 Duel! ${sc.boss.name} awaits — defeat them to avenge ${faction.fallenKing}!`);
       } else {
         const count = sc.goalKills;
         for (let i = 0; i < count; i++) {
-          const ex = 640 + Math.random() * (WORLD.width - 820);
-          const ey = 160 + Math.random() * (WORLD.height - 320);
+          const ex = 460 + Math.random() * (WORLD.width - 560);
+          const ey = 120 + Math.random() * (WORLD.height - 240);
           spawnEnemy(ex, ey, sc, false);
         }
       }
@@ -738,18 +745,28 @@
   function spawnEnemy(x, y, sc, elite) {
     const dc = getDiffCfg();
     const scale = 1 + stageIdx * 0.38;
-    const hp = Math.round((elite ? 95 : 58) * scale * dc.hpMul);
+    const pool = [
+      { archetype: "Charger",    ability: "dash",   hpMul: 0.95, spdMul: 1.05, dmgMul: 1.05, r: 17 },
+      { archetype: "Mage",       ability: "ranged", hpMul: 0.8,  spdMul: 0.88, dmgMul: 0.95, r: 16 },
+      { archetype: "Brute",      ability: "slam",   hpMul: 1.3,  spdMul: 0.82, dmgMul: 1.15, r: 20 },
+      { archetype: "Skirmisher", ability: "rapid",  hpMul: 0.9,  spdMul: 1.22, dmgMul: 0.85, r: 16 }
+    ];
+    const kind = pool[Math.floor(Math.random() * pool.length)];
+    const hp = Math.round((elite ? 95 : 58) * scale * kind.hpMul * dc.hpMul);
     enemies.push({
       isBoss: false,
-      name: sc.enemyLabel,
+      name: `${sc.enemyLabel} (${kind.archetype})`,
+      archetype: kind.archetype,
+      ability: kind.ability,
       x, y,
-      r: elite ? 20 : 16,
+      r: elite ? 20 : kind.r,
       hp,
       maxHp: hp,
-      speed: elite ? 98 : 88 + Math.random() * 18,
-      dmg: Math.round((elite ? 14 : 9) * scale * dc.dmgMul),
+      speed: (elite ? 98 : 88 + Math.random() * 14) * kind.spdMul,
+      dmg: Math.round((elite ? 14 : 9) * scale * kind.dmgMul * dc.dmgMul),
       color: sc.enemyColor,
       atkCd: 0.6 + Math.random() * 0.5,
+      specialCd: 2.0 + Math.random() * 1.8,
       hitFlash: 0
     });
   }
@@ -846,6 +863,11 @@
       document.getElementById("hudQuestDesc").textContent = stageCleared
         ? "Area cleared! Visit the Trainer or advance."
         : `${sc.enemyLabel}s defeated: ${killsThisStage} / ${sc.goalKills}`;
+    }
+
+    const adminSkipBtn = document.getElementById("btnAdminSkip");
+    if (adminSkipBtn && adminSkipBtn.classList) {
+      adminSkipBtn.classList.toggle("hidden", !isAdmin);
     }
 
     const trainBtn = document.getElementById("btnOpenTrainer");
@@ -1019,6 +1041,7 @@
 
   function startParkourStage(runIdx) {
     if (typeof Parkour === "undefined") return;
+    activeParkourIdx = runIdx;
     mode = "parkour";
     if (parkourHud && parkourHud.classList) parkourHud.classList.remove("hidden");
     const rv = document.getElementById("btnReturnVillage");
@@ -1869,7 +1892,7 @@
       interactPrompt.classList.add("hidden");
     }
 
-    // Enemies AI (skip harmless Training Dummy!)
+    // Enemies AI with Randomized Archetype Abilities (skip harmless Training Dummy!)
     enemies.forEach((e) => {
       if (e.hitFlash > 0) e.hitFlash -= dt;
       if (e.isDummy) {
@@ -1877,24 +1900,66 @@
         return;
       }
       e.atkCd -= dt;
+      if (typeof e.specialCd === "number") e.specialCd -= dt;
       const d = dist(e.x, e.y, player.x, player.y);
       const a = Math.atan2(player.y - e.y, player.x - e.x);
-      if (d > e.r + player.r + 6) {
-        e.x = clamp(e.x + Math.cos(a) * e.speed * dt, 40, WORLD.width - 40);
-        e.y = clamp(e.y + Math.sin(a) * e.speed * dt, 40, WORLD.height - 40);
-        WorldArt.resolveWorldCollisions(e, e.r * 0.85, props, WORLD);
-      } else if (e.atkCd <= 0) {
-        e.atkCd = e.isBoss ? 1.1 : 1.05;
-        damagePlayer(e.dmg);
-      }
-      if (e.isBoss) {
-        e.specialCd -= dt;
-        if (e.specialCd <= 0) {
-          e.specialCd = 4.2;
-          effects.push({ type: "ring", x: e.x, y: e.y, r: 135, color: e.color, life: 0.45, maxLife: 0.45 });
-          AudioSFX.castAsh();
-          if (d < 135 + player.r) damagePlayer(Math.round(e.dmg * 1.25));
+
+      if (e.ability === "ranged") {
+        // Mage: keep mid-range & fire glowing bolts!
+        if (d > 260) {
+          e.x = clamp(e.x + Math.cos(a) * e.speed * dt, 40, WORLD.width - 40);
+          e.y = clamp(e.y + Math.sin(a) * e.speed * dt, 40, WORLD.height - 40);
+        } else if (d < 140) {
+          e.x = clamp(e.x - Math.cos(a) * e.speed * 0.7 * dt, 40, WORLD.width - 40);
+          e.y = clamp(e.y - Math.sin(a) * e.speed * 0.7 * dt, 40, WORLD.height - 40);
         }
+        if (e.specialCd <= 0) {
+          e.specialCd = 2.6;
+          projectiles.push({
+            fromPlayer: false,
+            x: e.x + Math.cos(a) * 18,
+            y: e.y + Math.sin(a) * 18,
+            vx: Math.cos(a) * 285,
+            vy: Math.sin(a) * 285,
+            r: 8,
+            dmg: e.dmg,
+            color: faction.id === "sunforged" ? "#ff7738" : "#ffe066",
+            life: 2.2
+          });
+        }
+      } else {
+        // Melee / Boss / Charger / Brute / Skirmisher
+        if (d > e.r + player.r + 6) {
+          e.x = clamp(e.x + Math.cos(a) * e.speed * dt, 40, WORLD.width - 40);
+          e.y = clamp(e.y + Math.sin(a) * e.speed * dt, 40, WORLD.height - 40);
+          WorldArt.resolveWorldCollisions(e, e.r * 0.85, props, WORLD);
+        } else if (e.atkCd <= 0) {
+          e.atkCd = e.isBoss ? 1.05 : (e.ability === "rapid" ? 0.65 : 1.05);
+          damagePlayer(e.dmg);
+        }
+
+        if (e.ability === "dash" && e.specialCd <= 0 && d > 85 && d < 360) {
+          // Charger: quick lunge toward hero!
+          e.specialCd = 3.5;
+          e.x = clamp(e.x + Math.cos(a) * 115, 40, WORLD.width - 40);
+          e.y = clamp(e.y + Math.sin(a) * 115, 40, WORLD.height - 40);
+          spawnParticles(e.x, e.y, e.color, 10, 140, 0.35);
+          if (dist(e.x, e.y, player.x, player.y) < e.r + player.r + 22) {
+            damagePlayer(Math.round(e.dmg * 1.2));
+          }
+        } else if (e.ability === "slam" && e.specialCd <= 0 && d < 160) {
+          // Brute: mini AoE shockwave ring!
+          e.specialCd = 4.0;
+          effects.push({ type: "ring", x: e.x, y: e.y, r: 98, color: e.color, life: 0.4, maxLife: 0.4 });
+          if (d < 98 + player.r) damagePlayer(Math.round(e.dmg * 1.25));
+        }
+      }
+
+      if (e.isBoss && e.specialCd <= 0) {
+        e.specialCd = 3.8;
+        effects.push({ type: "ring", x: e.x, y: e.y, r: 140, color: e.color, life: 0.45, maxLife: 0.45 });
+        AudioSFX.castAsh();
+        if (d < 140 + player.r) damagePlayer(Math.round(e.dmg * 1.25));
       }
     });
 
@@ -1957,6 +2022,12 @@
             }
             break;
           }
+        }
+      } else {
+        // Enemy ranged projectile check against player
+        if (dist(p.x, p.y, player.x, player.y) <= p.r + player.r) {
+          hit = true;
+          damagePlayer(p.dmg);
         }
       }
       if (hit || p.life <= 0) projectiles.splice(i, 1);
@@ -2527,6 +2598,29 @@
     toast("Wave 1: Clear all enemies to unlock the 2D Parkour run!");
   });
   addClick("btnReturnVillage", returnToVillage);
+  addClick("btnAdminSkip", () => {
+    if (!isAdmin || !faction) return;
+    AudioSFX.train();
+    if (mode === "parkour") {
+      Parkour.stop();
+      if (parkourHud && parkourHud.classList) parkourHud.classList.add("hidden");
+      mode = "play";
+      loadStage(activeParkourIdx === 0 ? 2 : 3);
+      toast("⚡ Admin Skipped Parkour!");
+    } else if (stageIdx === 0) {
+      loadStage(1);
+      toast("⚡ Admin Skipped to Wave 1!");
+    } else if (stageIdx === 1) {
+      startParkourStage(0);
+      toast("⚡ Admin Skipped to Parkour 1!");
+    } else if (stageIdx === 2) {
+      startParkourStage(1);
+      toast("⚡ Admin Skipped to Parkour 2!");
+    } else {
+      returnToVillage();
+      toast("⚡ Admin Skipped Boss — returned to town!");
+    }
+  });
   document.querySelectorAll(".exp-tab").forEach((t) => {
     t.addEventListener("click", () => {
       AudioSFX.click();
@@ -2557,6 +2651,12 @@
   if (typeof CommentsBoard !== "undefined") {
     CommentsBoard.init({
       getDefaultName: () => (faction ? faction.championName : "Adventurer"),
+      onAdminUnlock: () => {
+        isAdmin = true;
+        const sb = document.getElementById("btnAdminSkip");
+        if (sb && sb.classList) sb.classList.remove("hidden");
+        toast("⚡ Admin Mode Unlocked! Skip button enabled in top-right HUD.");
+      },
       onOpen: () => {
         preCommentsMode = mode;
         if (pauseOverlay) pauseOverlay.classList.remove("active");
