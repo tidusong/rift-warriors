@@ -22,6 +22,8 @@
   const npcOverlay = document.getElementById("npcOverlay");
   const pauseOverlay = document.getElementById("pauseOverlay");
   const lobbyOverlay = document.getElementById("lobbyOverlay");
+  const expeditionsOverlay = document.getElementById("expeditionsOverlay");
+  const parkourHud = document.getElementById("parkourHud");
   const endOverlay = document.getElementById("endOverlay");
   const bossBarWrap = document.getElementById("bossBarWrap");
   const interactPrompt = document.getElementById("interactPrompt");
@@ -819,8 +821,12 @@
     document.getElementById("hudQuestTitle").textContent = sc.questTitle;
     if (sc.isVillage) {
       bossBarWrap.classList.add("hidden");
+      const rv = document.getElementById("btnReturnVillage");
+      if (rv && rv.classList) rv.classList.add("hidden");
       document.getElementById("hudQuestDesc").textContent = sc.questDesc;
     } else if (sc.boss) {
+      const rv = document.getElementById("btnReturnVillage");
+      if (rv && rv.classList) rv.classList.remove("hidden");
       const boss = enemies.find((e) => e.isBoss);
       document.getElementById("hudQuestDesc").textContent = boss
         ? `Defeat ${boss.name} (${Math.ceil(boss.hp)} HP)`
@@ -835,6 +841,8 @@
       }
     } else {
       bossBarWrap.classList.add("hidden");
+      const rv = document.getElementById("btnReturnVillage");
+      if (rv && rv.classList) rv.classList.remove("hidden");
       document.getElementById("hudQuestDesc").textContent = stageCleared
         ? "Area cleared! Visit the Trainer or advance."
         : `${sc.enemyLabel}s defeated: ${killsThisStage} / ${sc.goalKills}`;
@@ -984,8 +992,69 @@
     if (npcOverlay) npcOverlay.classList.remove("active");
     if (pauseOverlay) pauseOverlay.classList.remove("active");
     if (lobbyOverlay) lobbyOverlay.classList.remove("active");
+    if (expeditionsOverlay) expeditionsOverlay.classList.remove("active");
     activeNpcRole = null;
     if (mode === "paused") mode = "play";
+  }
+
+  function openExpeditions() {
+    if (!expeditionsOverlay || !faction) return;
+    AudioSFX.click();
+    const isSun = faction.id === "sunforged";
+    const zName = document.getElementById("expZoneName");
+    const zIcon = document.getElementById("expZoneIcon");
+    const banner = document.getElementById("expBanner");
+    const title = document.getElementById("expTitle");
+    const guard = document.getElementById("expGuardian");
+    const btn = document.getElementById("btnStartExpedition");
+    if (zName) zName.textContent = isSun ? "Greenwood" : "Emberwood";
+    if (zIcon) zIcon.textContent = isSun ? "🌿" : "🔥";
+    if (banner && banner.classList) banner.classList.toggle("ash", !isSun);
+    if (title) title.textContent = isSun ? "Shadow over Greenwood" : "Ashes of Emberwood";
+    if (guard) guard.textContent = faction.stages[3].boss.name;
+    if (btn) btn.textContent = `Travel to ${isSun ? "Greenwood" : "Emberwood"}`;
+    mode = "paused";
+    expeditionsOverlay.classList.add("active");
+  }
+
+  function startParkourStage(runIdx) {
+    if (typeof Parkour === "undefined") return;
+    mode = "parkour";
+    if (parkourHud && parkourHud.classList) parkourHud.classList.remove("hidden");
+    const rv = document.getElementById("btnReturnVillage");
+    if (rv && rv.classList) rv.classList.remove("hidden");
+    AudioSFX.horn();
+    Parkour.start(
+      runIdx,
+      faction.id,
+      vw,
+      vh,
+      () => {
+        // Completed parkour run -> advance to next combat wave / Boss!
+        if (parkourHud && parkourHud.classList) parkourHud.classList.add("hidden");
+        mode = "play";
+        loadStage(runIdx === 0 ? 2 : 3);
+        toast(runIdx === 0
+          ? "Parkour Cleared! Wave 2 begins — stronger enemies ahead!"
+          : `Parkour Cleared! Face the Boss: ${faction.stages[3].boss.name}!`);
+      },
+      (msg) => {
+        // Fall or spike -> redo previous combat wave, keeping ALL gold, XP, and gear!
+        if (parkourHud && parkourHud.classList) parkourHud.classList.add("hidden");
+        mode = "play";
+        toast(msg);
+        loadStage(runIdx === 0 ? 1 : 2);
+      }
+    );
+  }
+
+  function returnToVillage() {
+    if (typeof Parkour !== "undefined") Parkour.stop();
+    if (parkourHud && parkourHud.classList) parkourHud.classList.add("hidden");
+    closeModals();
+    mode = "play";
+    loadStage(0);
+    toast(`Returned to ${faction.stages[0].name}.`);
   }
 
   function openLobby() {
@@ -1470,19 +1539,28 @@
     const sc = faction.stages[stageIdx];
     if (e.isBoss) {
       AudioSFX.levelUp();
-      mode = "end";
-      hud.classList.add("hidden");
-      document.getElementById("endEmblem").textContent = "👑";
-      document.getElementById("endTitle").textContent = "Vengeance Claimed!";
-      document.getElementById("endSubtitle").textContent =
-        `You defeated ${e.name} and avenged ${faction.fallenKing} in the name of the ${faction.name}.`;
-      document.getElementById("endStats").innerHTML =
-        `<span>Level ${player.level}</span><span>•</span><span>${totalKills} Enemies Defeated</span><span>•</span><span>${player.gold + goldGain}g Earned</span>`;
-      endOverlay.classList.add("active");
+      player.gold += 150;
+      toast(`Victory! ${e.name} defeated (+150g bonus)! Returning to town...`);
+      saveGame(false);
+      setTimeout(() => {
+        if (faction) returnToVillage();
+      }, 1800);
     } else if (!sc.boss && killsThisStage >= sc.goalKills && !stageCleared) {
       stageCleared = true;
       AudioSFX.train();
-      toast("Stage Cleared! Visit the Trainer or click Advance ➔");
+      if (stageIdx === 1) {
+        toast("Wave 1 Cleared! Entering 2D Parkour: Canopy Run...");
+        setTimeout(() => {
+          if (mode === "play" && stageIdx === 1 && stageCleared) startParkourStage(0);
+        }, 900);
+      } else if (stageIdx === 2) {
+        toast("Wave 2 Cleared! Entering 2D Parkour: Rootbound Trial...");
+        setTimeout(() => {
+          if (mode === "play" && stageIdx === 2 && stageCleared) startParkourStage(1);
+        }, 900);
+      } else {
+        toast("Stage Cleared! Visit the Trainer or click Advance ➔");
+      }
     }
   }
 
@@ -1539,6 +1617,11 @@
 
     if (mode === "story") {
       Cutscene.update(dt);
+      return;
+    }
+
+    if (mode === "parkour") {
+      if (typeof Parkour !== "undefined") Parkour.update(dt, keys, vw, vh);
       return;
     }
 
@@ -1750,8 +1833,9 @@
     }
 
     if (nearPortal) {
-      AudioSFX.horn();
-      loadStage(1);
+      // Nudge player slightly left so closing the Expeditions modal doesn't immediately reopen it
+      player.x = villageState.portal.x - 95;
+      openExpeditions();
       return;
     }
 
@@ -1931,6 +2015,10 @@
     ctx.clearRect(0, 0, vw, vh);
     if (mode === "story") {
       Cutscene.render(ctx, vw, vh);
+      return;
+    }
+    if (mode === "parkour") {
+      if (typeof Parkour !== "undefined" && faction) Parkour.render(ctx, vw, vh, faction);
       return;
     }
     if (mode === "title") {
@@ -2429,6 +2517,40 @@
   addClick("btnLobbyHost", soonMsg);
   addClick("btnLobbyJoin", soonMsg);
   addClick("btnLobbyQueue", soonMsg);
+
+  // Expeditions modal & Return to Village wiring
+  addClick("btnCloseExp", closeModals);
+  addClick("btnStartExpedition", () => {
+    closeModals();
+    AudioSFX.horn();
+    loadStage(1);
+    toast("Wave 1: Clear all enemies to unlock the 2D Parkour run!");
+  });
+  addClick("btnReturnVillage", returnToVillage);
+  document.querySelectorAll(".exp-tab").forEach((t) => {
+    t.addEventListener("click", () => {
+      AudioSFX.click();
+      if (t.dataset.exptab === "raids") {
+        toast("Rift raids unlock after clearing Story Expeditions!");
+      }
+    });
+  });
+
+  // On-screen 2D Parkour touch/mouse buttons
+  const bindHold = (id, keyName) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const on = (e) => { e.preventDefault(); keys[keyName] = true; };
+    const off = (e) => { e.preventDefault(); keys[keyName] = false; };
+    el.addEventListener("mousedown", on);
+    el.addEventListener("mouseup", off);
+    el.addEventListener("mouseleave", off);
+    el.addEventListener("touchstart", on, { passive: false });
+    el.addEventListener("touchend", off, { passive: false });
+  };
+  bindHold("btnParkourLeft", "_pLeft");
+  bindHold("btnParkourRight", "_pRight");
+  bindHold("btnParkourJump", "_pJump");
 
   // 3-Page Comment Section wiring (General Chat / Suggestions / Report)
   let preCommentsMode = "title";
