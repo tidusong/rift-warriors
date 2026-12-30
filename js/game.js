@@ -93,6 +93,14 @@
   let autoSaveTimer = 0;
   let isAdmin = false; // Session-only Admin Mode (General Chat -> "admin" -> "DanCode")
   let activeParkourIdx = 0;
+  let selectedExpIdx = 0;
+  let unlockedExp = 1; // 1..5 sequentially unlocked dungeons
+  let spikeTraps = [];
+  let crates = [];
+
+  function getActiveExp() {
+    return (typeof EXPEDITIONS !== "undefined" && EXPEDITIONS[selectedExpIdx]) || EXPEDITIONS[0];
+  }
 
   // Persistent Settings & Auto-Save (localStorage)
   const SETTINGS_KEY = "rift_warriors_settings_v1";
@@ -104,7 +112,8 @@
     shakeFlash: true,
     muted: false,
     difficulty: "rookie", // simple | rookie | difficult
-    playMode: "solo"      // solo | bot | shared
+    playMode: "solo",     // solo | bot | shared
+    unlockedExp: 1
   };
 
   const DIFF_CONFIG = {
@@ -152,6 +161,10 @@
       if (typeof parsed.muted === "boolean") settings.muted = parsed.muted;
       if (parsed.difficulty && DIFF_CONFIG[parsed.difficulty]) settings.difficulty = parsed.difficulty;
       if (["solo", "bot", "shared"].includes(parsed.playMode)) settings.playMode = parsed.playMode;
+      if (typeof parsed.unlockedExp === "number") {
+        settings.unlockedExp = clamp(parsed.unlockedExp, 1, 5);
+        unlockedExp = settings.unlockedExp;
+      }
     } catch (_) {}
   }
 
@@ -690,42 +703,59 @@
       toast(`Welcome to ${sc.name}! Speak with ${sc.elderName}, loot the chest, and train with ${faction.trainer.name}.`);
       AudioSFX.startVillageMusic();
     } else {
-      // Tighter, punchier combat arena for Waves 1, 2 & Boss!
+      // Tighter, punchier themed dungeon combat arena!
       WORLD.width = 1100;
       WORLD.height = 680;
       player.x = 180;
       player.y = WORLD.height / 2;
       AudioSFX.stopTitleMusic();
       trainer = { x: 110, y: WORLD.height / 2 - 110 };
-      props = WorldArt.buildStageProps(WORLD.width, WORLD.height, stageIdx, faction.id, false);
+      const exp = getActiveExp();
+      props = []; // Clean dungeon floor framed by WorldArt.drawDungeonArena!
 
-      // Spawn enemies
+      // Circular floor spike traps (just like Prism Caverns!)
+      spikeTraps = [
+        { x: 360, y: WORLD.height / 2 + 40, r: 34, timer: 0.4, state: "idle" },
+        { x: 560, y: WORLD.height / 2 + 10, r: 34, timer: 1.8, state: "idle" },
+        { x: 780, y: WORLD.height / 2 + 30, r: 34, timer: 3.0, state: "warn" }
+      ];
+      // Smashable wooden supply crates (+gold!)
+      crates = [
+        { x: 220, y: WORLD.height - 135, broken: false },
+        { x: WORLD.width - 150, y: 215, broken: false },
+        { x: WORLD.width - 180, y: WORLD.height - 155, broken: false }
+      ];
+
+      // Spawn enemies scaled to the active Expedition dungeon!
+      const isSun = faction.id === "sunforged";
       if (sc.boss) {
         // Pure 1v1 Boss Duel: ONLY yourself and the Boss!
         const dc = getDiffCfg();
-        const bHp = Math.round(sc.boss.hp * dc.hpMul);
+        const bHp = Math.round(exp.bossHp * dc.hpMul);
+        const bName = isSun ? exp.guardian : (exp.guardianAsh || exp.guardian);
         enemies.push({
           isBoss: true,
-          name: sc.boss.name,
-          title: sc.boss.title,
+          name: bName,
+          title: isSun ? exp.name : (exp.nameAsh || exp.name),
           x: WORLD.width - 240,
           y: WORLD.height / 2,
           r: 34,
           hp: bHp,
           maxHp: bHp,
           speed: sc.boss.speed,
-          dmg: Math.round(sc.boss.dmg * dc.dmgMul),
-          color: sc.boss.color,
+          dmg: Math.round(exp.bossDmg * dc.dmgMul),
+          color: exp.bossColor,
           atkCd: 0.9,
           specialCd: 3.6,
           hitFlash: 0
         });
-        toast(`1v1 Duel! ${sc.boss.name} awaits — defeat them to avenge ${faction.fallenKing}!`);
+        toast(`1v1 Duel! ${bName} awaits in ${isSun ? exp.name : (exp.nameAsh || exp.name)}!`);
       } else {
-        const count = sc.goalKills;
+        const count = stageIdx === 1 ? exp.wave1Kills : exp.wave2Kills;
+        sc.goalKills = count;
         for (let i = 0; i < count; i++) {
           const ex = 460 + Math.random() * (WORLD.width - 560);
-          const ey = 120 + Math.random() * (WORLD.height - 240);
+          const ey = 155 + Math.random() * (WORLD.height - 260);
           spawnEnemy(ex, ey, sc, false);
         }
       }
@@ -1011,23 +1041,63 @@
     if (mode === "paused") mode = "play";
   }
 
+  function renderExpeditions() {
+    if (!faction || typeof EXPEDITIONS === "undefined") return;
+    const isSun = faction.id === "sunforged";
+    const list = document.getElementById("expZoneList");
+    if (list) {
+      list.innerHTML = "";
+      EXPEDITIONS.forEach((ex, i) => {
+        const isOpen = i < unlockedExp;
+        const isCleared = i < unlockedExp - 1;
+        const name = isSun ? ex.name : (ex.nameAsh || ex.name);
+        const icon = isOpen ? (isSun ? ex.icon : (ex.iconAsh || ex.icon)) : "🔒";
+        const stateText = isCleared ? "Cleared" : isOpen ? "Open" : "Sealed";
+        const row = document.createElement("div");
+        row.className = "exp-zone" + (isOpen ? " open" : " locked") + (i === selectedExpIdx ? " selected" : "");
+        row.innerHTML = `
+          <span class="exp-zone-icon">${icon}</span>
+          <div>
+            <div class="exp-zone-name">${name}</div>
+            <div class="exp-zone-state ${isOpen ? "open" : ""}">${stateText}</div>
+          </div>
+        `;
+        if (isOpen) {
+          row.addEventListener("click", () => {
+            selectedExpIdx = i;
+            AudioSFX.click();
+            renderExpeditions();
+          });
+        }
+        list.appendChild(row);
+      });
+    }
+
+    const exp = getActiveExp();
+    const eName = isSun ? exp.name : (exp.nameAsh || exp.name);
+    const eTitle = isSun ? exp.title : (exp.titleAsh || exp.title);
+    const eGuard = isSun ? exp.guardian : (exp.guardianAsh || exp.guardian);
+    const banner = document.getElementById("expBanner");
+    if (banner && banner.style) {
+      banner.style.background = `linear-gradient(180deg, ${exp.theme.wallTop}aa, ${exp.theme.wall}ee)`;
+      banner.style.borderColor = exp.theme.accent;
+    }
+    const title = document.getElementById("expTitle");
+    const guard = document.getElementById("expGuardian");
+    const lore = document.getElementById("expLore");
+    const btn = document.getElementById("btnStartExpedition");
+    if (title) title.textContent = eTitle;
+    if (guard) guard.textContent = eGuard;
+    if (lore) lore.textContent = exp.lore;
+    if (btn) btn.textContent = `Travel to ${eName}`;
+  }
+
   function openExpeditions() {
     if (!expeditionsOverlay || !faction) return;
     AudioSFX.click();
-    const isSun = faction.id === "sunforged";
-    const zName = document.getElementById("expZoneName");
-    const zIcon = document.getElementById("expZoneIcon");
-    const banner = document.getElementById("expBanner");
-    const title = document.getElementById("expTitle");
-    const guard = document.getElementById("expGuardian");
-    const btn = document.getElementById("btnStartExpedition");
-    if (zName) zName.textContent = isSun ? "Greenwood" : "Emberwood";
-    if (zIcon) zIcon.textContent = isSun ? "🌿" : "🔥";
-    if (banner && banner.classList) banner.classList.toggle("ash", !isSun);
-    if (title) title.textContent = isSun ? "Shadow over Greenwood" : "Ashes of Emberwood";
-    if (guard) guard.textContent = faction.stages[3].boss.name;
-    if (btn) btn.textContent = `Travel to ${isSun ? "Greenwood" : "Emberwood"}`;
+    if (selectedExpIdx >= unlockedExp) selectedExpIdx = 0;
     mode = "paused";
+    renderExpeditions();
     expeditionsOverlay.classList.add("active");
   }
 
@@ -1388,6 +1458,19 @@
       }
     });
     if (hitAny) AudioSFX.hit();
+    // Smashable dungeon crates (+gold!)
+    if (!villageState && crates.length > 0) {
+      crates.forEach((c) => {
+        if (!c.broken && dist(player.x, player.y, c.x, c.y) <= range + 20) {
+          c.broken = true;
+          const g = 12;
+          player.gold += g;
+          AudioSFX.coin();
+          spawnParticles(c.x, c.y, "#c98b47", 12, 140, 0.45);
+          addFloater(c.x, c.y - 18, `+${g}g`, "#ffd966", 14);
+        }
+      });
+    }
   }
 
   function castAbility(id) {
@@ -1555,7 +1638,15 @@
     if (e.isBoss) {
       AudioSFX.levelUp();
       player.gold += 150;
-      toast(`Victory! ${e.name} defeated (+150g bonus)! Returning to town...`);
+      if (selectedExpIdx + 1 >= unlockedExp && unlockedExp < 5) {
+        unlockedExp = selectedExpIdx + 2;
+        settings.unlockedExp = unlockedExp;
+        persistSettings();
+        const nextName = EXPEDITIONS[unlockedExp - 1].name;
+        toast(`Victory! ${e.name} defeated (+150g)! Unlocked: ${nextName}!`);
+      } else {
+        toast(`Victory! ${e.name} defeated (+150g bonus)! Returning to town...`);
+      }
       saveGame(false);
       setTimeout(() => {
         if (faction) returnToVillage();
@@ -1885,6 +1976,21 @@
     }
 
     // Enemies AI with Randomized Archetype Abilities (skip harmless Training Dummy!)
+    // Dungeon Floor Spike Traps cycle: idle -> warn (red pulse) -> active (spikes hurt!)
+    if (!villageState && spikeTraps.length > 0) {
+      for (const tr of spikeTraps) {
+        tr.timer = (tr.timer + dt) % 4.6;
+        if (tr.timer < 2.2) tr.state = "idle";
+        else if (tr.timer < 3.4) tr.state = "warn";
+        else {
+          tr.state = "active";
+          if (dist(player.x, player.y, tr.x, tr.y) < tr.r * 0.85) {
+            damagePlayer(8);
+          }
+        }
+      }
+    }
+
     enemies.forEach((e) => {
       if (e.hitFlash > 0) e.hitFlash -= dt;
       if (e.isDummy) {
@@ -2105,7 +2211,13 @@
     ctx.save();
     ctx.translate(-camX + sx, -camY + sy);
 
-    WorldArt.drawGround(ctx, WORLD, camX, camY, vw, vh, sc, time);
+    if (villageState) {
+      WorldArt.drawGround(ctx, WORLD, camX, camY, vw, vh, sc, time);
+    } else {
+      WorldArt.drawDungeonArena(ctx, WORLD, getActiveExp(), faction.id, time);
+      spikeTraps.forEach((tr) => WorldArt.drawSpikeTrap(ctx, tr, time));
+      crates.forEach((c) => WorldArt.drawCrate(ctx, c));
+    }
 
     // Consecration floor zones (flat beneath characters & buildings)
     zones.forEach((z) => {
@@ -2609,8 +2721,13 @@
       startParkourStage(1);
       toast("⚡ Admin Skipped to Parkour 2!");
     } else {
+      if (selectedExpIdx + 1 >= unlockedExp && unlockedExp < 5) {
+        unlockedExp = selectedExpIdx + 2;
+        settings.unlockedExp = unlockedExp;
+        persistSettings();
+      }
       returnToVillage();
-      toast("⚡ Admin Skipped Boss — returned to town!");
+      toast("⚡ Admin Skipped Boss — unlocked next dungeon & returned to town!");
     }
   });
   document.querySelectorAll(".exp-tab").forEach((t) => {

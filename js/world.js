@@ -1387,10 +1387,219 @@ const WorldArt = (() => {
     ctx.restore();
   }
 
+  // =========================================================================
+  // THEMED FRAMED DUNGEON ARENA (Matches Screenshot: Archway, Crystals, Waterfalls, Traps & Crates)
+  // =========================================================================
+  function drawDungeonArena(ctx, world, expCfg, factionId, time) {
+    const th = (expCfg && expCfg.theme) || {
+      floor: "#4e6141", floorAlt: "#455639", wall: "#2e2c26",
+      wallTop: "#4d783d", accent: "#7ee3a2", glow: "#ffe484",
+      water: "#3eb0cc", crystal: "#63c95b"
+    };
+    const w = world.width;
+    const h = world.height;
+
+    // 1. Stone/cave floor base
+    ctx.fillStyle = th.floor;
+    ctx.fillRect(0, 0, w, h);
+
+    // Organic soft textured floor patches
+    for (let i = 0; i < 42; i++) {
+      const px = 80 + rngHash(i * 7 + 1) * (w - 160);
+      const py = 120 + rngHash(i * 7 + 2) * (h - 200);
+      ctx.fillStyle = th.floorAlt;
+      ctx.beginPath();
+      ctx.ellipse(px, py, 36 + rngHash(i + 3) * 32, 18 + rngHash(i + 4) * 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Center faint stepping path down from the top archway
+    ctx.fillStyle = "rgba(0, 0, 0, 0.14)";
+    roundRectPath(ctx, w / 2 - 72, 92, 144, h - 140, 48);
+    ctx.fill();
+
+    // 2. Sculpted rock/castle border wall around all 4 edges
+    ctx.fillStyle = th.wall;
+    ctx.fillRect(0, 0, w, 108);      // North back wall
+    ctx.fillRect(0, 0, 58, h);       // West cliff wall
+    ctx.fillRect(w - 58, 0, 58, h);  // East cliff wall
+    ctx.fillRect(0, h - 42, w, 42);  // South ledge wall
+
+    // Faceted rock / trim ledge along top wall
+    for (let x = 20; x < w - 20; x += 68) {
+      ctx.fillStyle = th.wallTop;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      roundRectPath(ctx, x, 64 + (Math.sin(x * 0.05) * 6), 64, 48, 8);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Side rock facets
+    for (let y = 90; y < h - 40; y += 72) {
+      for (const sx of [0, w - 58]) {
+        ctx.fillStyle = th.wallTop;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.2;
+        roundRectPath(ctx, sx + 4, y, 50, 66, 8);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 3. Grand Carved Stone Cave Archway dead-center on the North Wall!
+    const ax = w / 2;
+    ctx.fillStyle = "#0e0c14";
+    ctx.beginPath();
+    ctx.arc(ax, 92, 62, Math.PI, 0);
+    ctx.lineTo(ax + 62, 114);
+    ctx.lineTo(ax - 62, 114);
+    ctx.closePath();
+    fillStroke(ctx, "#0e0c14", INK, 3);
+
+    // Thick archway stone rim
+    ctx.strokeStyle = th.wallTop;
+    ctx.lineWidth = 16;
+    ctx.beginPath();
+    ctx.arc(ax, 92, 68, Math.PI, 0);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(ax, 92, 76, Math.PI, 0);
+    ctx.stroke();
+
+    // 4. Twin glowing corner Waterfalls / Lava Falls & flanking Crystal / Lantern Pillars!
+    for (const side of [-1, 1]) {
+      // Waterfall / lava stream pouring into corner pools
+      const wx = side < 0 ? 110 : w - 110;
+      const flowPulse = 0.72 + Math.sin(time * 5 + side) * 0.14;
+      ctx.save();
+      ctx.fillStyle = th.water;
+      ctx.globalAlpha = flowPulse;
+      ctx.fillRect(wx - 22, 22, 44, 96);
+      ctx.beginPath();
+      ctx.ellipse(wx, 118, 42, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Flanking glowing crystal clusters / braziers beside the archway!
+      const cx = ax + side * 116;
+      const cy = 96;
+      roundRectPath(ctx, cx - 22, cy - 28, 44, 46, 5);
+      fillStroke(ctx, th.wall, INK, 2.4);
+
+      ctx.save();
+      ctx.shadowColor = th.crystal;
+      ctx.shadowBlur = 16 + Math.sin(time * 3.5 + side) * 4;
+      for (const [ox, hC, wC] of [[-10, 32, 12], [0, 46, 16], [10, 28, 12]]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + ox - wC / 2, cy - 24);
+        ctx.lineTo(cx + ox, cy - 24 - hC);
+        ctx.lineTo(cx + ox + wC / 2, cy - 24);
+        ctx.closePath();
+        fillStroke(ctx, th.crystal, INK, 2);
+      }
+      ctx.restore();
+    }
+
+    // Corner decorative crystal/mushroom clusters on the bottom edges
+    for (const [mx, my] of [[78, h - 62], [w - 78, h - 62], [90, 148], [w - 90, 148]]) {
+      ctx.save();
+      ctx.fillStyle = th.crystal;
+      ctx.shadowColor = th.crystal;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(mx, my - 8, 9, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#e8dfc8";
+      ctx.fillRect(mx - 3, my - 8, 6, 10);
+      ctx.restore();
+    }
+
+    // Ambient sparkles drifting across the dungeon floor
+    for (let i = 0; i < 18; i++) {
+      const sx = 90 + ((rngHash(i * 13 + 3) * (w - 180) + time * 12) % (w - 180));
+      const sy = 120 + ((rngHash(i * 13 + 5) * (h - 200) - time * 8 + h * 4) % (h - 200));
+      ctx.fillStyle = th.glow;
+      ctx.globalAlpha = 0.28 + Math.sin(time * 4 + i) * 0.18;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Circular Armed / Warning / Active Floor Spike Trap (just like Prism Caverns screenshot!)
+  function drawSpikeTrap(ctx, tr, time) {
+    const x = tr.x;
+    const y = tr.y;
+    const r = tr.r || 32;
+    const armed = tr.state === "warn";
+    const active = tr.state === "active";
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * 0.68, 0, 0, Math.PI * 2);
+    ctx.fillStyle = active ? "#7d2020" : armed ? "rgba(180, 50, 40, 0.55)" : "rgba(18, 28, 38, 0.85)";
+    ctx.fill();
+    ctx.strokeStyle = active || armed ? "#ff6b52" : "#6ee7ff";
+    ctx.lineWidth = active || armed ? 3 : 2.2;
+    ctx.stroke();
+
+    // Inner dashed rune ring
+    ctx.strokeStyle = active || armed ? "rgba(255, 190, 160, 0.75)" : "rgba(130, 235, 255, 0.55)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 0.78, r * 0.52, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Metallic spikes (short when idle, tall & sharp when active!)
+    const sh = active ? 17 : armed ? 8 + Math.sin(time * 24) * 3 : 5;
+    for (let i = -2; i <= 2; i++) {
+      const sx = x + i * 9;
+      ctx.beginPath();
+      ctx.moveTo(sx - 4, y + 3);
+      ctx.lineTo(sx, y + 3 - sh);
+      ctx.lineTo(sx + 4, y + 3);
+      ctx.closePath();
+      ctx.fillStyle = active ? "#e8eef5" : "#6ebad4";
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Smashable wooden dungeon crate (+gold!)
+  function drawCrate(ctx, c) {
+    if (c.broken) return;
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y + 15, 17, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    roundRectPath(ctx, c.x - 14, c.y - 14, 28, 28, 3);
+    fillStroke(ctx, "#9e6331", INK, 2.3);
+    ctx.strokeStyle = "#5c3515";
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(c.x - 10, c.y - 10, 20, 20);
+    ctx.beginPath();
+    ctx.moveTo(c.x - 10, c.y + 10);
+    ctx.lineTo(c.x + 10, c.y - 10);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   return {
     drawStorySlide,
     buildStageProps,
     drawGround,
+    drawDungeonArena,
+    drawSpikeTrap,
+    drawCrate,
     drawProps,
     drawSingleProp,
     drawChest,

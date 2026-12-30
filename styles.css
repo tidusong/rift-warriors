@@ -1747,6 +1747,20 @@ html, body {
   gap: 8px;
 }
 
+.exp-zone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exp-zone.open {
+  cursor: pointer;
+}
+
+.exp-zone.open:hover {
+  border-color: #d4ad55;
+}
+
 .exp-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;

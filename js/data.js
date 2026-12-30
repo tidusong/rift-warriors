@@ -1,4 +1,126 @@
-// Rift Warriors — Story slides, civilizations, trainable abilities, and campaign stages
+// Rift Warriors — Story slides, civilizations, trainable abilities, campaign stages, and 5 themed Expeditions
+
+const EXPEDITIONS = [
+  {
+    id: "greenwood",
+    name: "Greenwood",
+    nameAsh: "Emberwood",
+    icon: "🌿",
+    iconAsh: "🔥",
+    title: "Shadow over Greenwood",
+    titleAsh: "Ashes of Emberwood",
+    guardian: "General Malkor",
+    guardianAsh: "Commander Seraphis",
+    wave1Kills: 5,
+    wave2Kills: 7,
+    bossHp: 680,
+    bossDmg: 22,
+    bossColor: "#ff552b",
+    lore: "Ancient woodland ruins overgrown with glowing moss and sunbeams. Clear both ambush waves, leap the canopy parkour, and defeat the Guardian.",
+    theme: {
+      floor: "#4e6141",
+      floorAlt: "#455639",
+      wall: "#2e2c26",
+      wallTop: "#4d783d",
+      accent: "#7ee3a2",
+      glow: "#ffe484",
+      water: "#3eb0cc",
+      crystal: "#63c95b"
+    }
+  },
+  {
+    id: "prism_caverns",
+    name: "Prism Caverns",
+    icon: "💎",
+    title: "Echoing Hollow",
+    guardian: "Crystal Weaver Vex",
+    wave1Kills: 6,
+    wave2Kills: 8,
+    bossHp: 820,
+    bossDmg: 26,
+    bossColor: "#b86eff",
+    lore: "Deep amethyst caverns where glowing crystal pillars and cerulean waterfalls echo every footstep. Watch for armed floor spike traps!",
+    theme: {
+      floor: "#4a4361",
+      floorAlt: "#403956",
+      wall: "#2d2240",
+      wallTop: "#4a3366",
+      accent: "#c582ff",
+      glow: "#73e8ff",
+      water: "#36b8e8",
+      crystal: "#b569ff"
+    }
+  },
+  {
+    id: "cinder_mines",
+    name: "Cinder Mines",
+    icon: "⛏️",
+    title: "Molten Shaft",
+    guardian: "Forge Tyrant Karg",
+    wave1Kills: 6,
+    wave2Kills: 9,
+    bossHp: 960,
+    bossDmg: 30,
+    bossColor: "#ff6629",
+    lore: "Scorching basalt tunnels lit by rivers of magma and iron braziers. Brave the mines and claim the tyrant's ember core.",
+    theme: {
+      floor: "#4a3833",
+      floorAlt: "#3f2f2b",
+      wall: "#291c1a",
+      wallTop: "#472c26",
+      accent: "#ff8c42",
+      glow: "#ffbb4a",
+      water: "#ff5a1f",
+      crystal: "#ff7733"
+    }
+  },
+  {
+    id: "skyfall_ruins",
+    name: "Skyfall Ruins",
+    icon: "⚡",
+    title: "Tempest Spire",
+    guardian: "Storm Warden Aera",
+    wave1Kills: 7,
+    wave2Kills: 9,
+    bossHp: 1120,
+    bossDmg: 34,
+    bossColor: "#63c8ff",
+    lore: "Shattered marble halls suspended among crackling clouds. Outmaneuver fast skirmishers and weather the Warden's lightning shockwaves.",
+    theme: {
+      floor: "#4b596e",
+      floorAlt: "#414e61",
+      wall: "#263042",
+      wallTop: "#526582",
+      accent: "#7be8ff",
+      glow: "#fff0a8",
+      water: "#5ed0ff",
+      crystal: "#7ee8ff"
+    }
+  },
+  {
+    id: "royal_citadel",
+    name: "Royal Citadel",
+    icon: "👑",
+    title: "Throne of Reckoning",
+    guardian: "Crownbreaker Sovereign",
+    wave1Kills: 7,
+    wave2Kills: 10,
+    bossHp: 1320,
+    bossDmg: 38,
+    bossColor: "#ffd24d",
+    lore: "The grand gilded courtyard where both empires' fate will be decided. Vanquish the Sovereign to end the war forever!",
+    theme: {
+      floor: "#594842",
+      floorAlt: "#4c3d37",
+      wall: "#2e1f1c",
+      wallTop: "#6e4b2c",
+      accent: "#f5c84c",
+      glow: "#ffe484",
+      water: "#b8292f",
+      crystal: "#ffd24d"
+    }
+  }
+];
 
 const STORY_SLIDES = [
   {
