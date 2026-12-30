@@ -204,6 +204,31 @@ const CommentsBoard = (() => {
     list.scrollTop = list.scrollHeight;
   }
 
+  function getLockedName() {
+    try {
+      const saved = typeof localStorage !== "undefined" ? localStorage.getItem(NAME_KEY) : "";
+      return saved ? saved.trim() : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function syncNameUI() {
+    const nameEl = document.getElementById("commentName");
+    const lockedEl = document.getElementById("commentNameLocked");
+    const locked = getLockedName();
+    if (locked) {
+      if (nameEl && nameEl.classList) nameEl.classList.add("hidden");
+      if (lockedEl) {
+        lockedEl.textContent = `🔒 ${locked}`;
+        if (lockedEl.classList) lockedEl.classList.remove("hidden");
+      }
+    } else {
+      if (nameEl && nameEl.classList) nameEl.classList.remove("hidden");
+      if (lockedEl && lockedEl.classList) lockedEl.classList.add("hidden");
+    }
+  }
+
   function addPost() {
     const nameEl = document.getElementById("commentName");
     const inputEl = document.getElementById("commentInput");
@@ -214,20 +239,35 @@ const CommentsBoard = (() => {
     const rawText = inputEl.value.trim();
     if (!rawText) return;
 
-    const rawName = (nameEl && nameEl.value.trim()) || getDefaultName() || "Adventurer";
-    const nameRes = censorText(rawName);
-    const textRes = censorText(rawText);
-
-    try {
-      if (typeof localStorage !== "undefined" && nameEl && nameEl.value.trim()) {
-        localStorage.setItem(NAME_KEY, nameEl.value.trim());
+    let locked = getLockedName();
+    let nameCensored = false;
+    if (!locked) {
+      const rawName = nameEl ? nameEl.value.trim() : "";
+      if (!rawName) {
+        if (noteEl) {
+          noteEl.textContent = "Please choose your permanent nickname first (required).";
+          noteEl.classList.remove("hidden");
+        }
+        if (nameEl && nameEl.focus) nameEl.focus();
+        return;
       }
-    } catch (_) {}
+      const nameRes = censorText(rawName);
+      locked = nameRes.text.slice(0, 28);
+      nameCensored = nameRes.censored;
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem(NAME_KEY, locked);
+        }
+      } catch (_) {}
+      syncNameUI();
+    }
+
+    const textRes = censorText(rawText);
 
     const data = loadData();
     const post = {
       id: `p_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
-      author: nameRes.text.slice(0, 28),
+      author: locked,
       text: textRes.text.slice(0, 500),
       tag: activeTab === "report" && tagEl ? tagEl.value : (activeTab === "suggestions" ? "Idea" : ""),
       ts: Date.now(),
@@ -238,7 +278,7 @@ const CommentsBoard = (() => {
 
     inputEl.value = "";
     if (noteEl) {
-      if (nameRes.censored || textRes.censored) {
+      if (nameCensored || textRes.censored) {
         noteEl.textContent = "Inappropriate language was muted with #########.";
         noteEl.classList.remove("hidden");
       } else {
@@ -263,13 +303,7 @@ const CommentsBoard = (() => {
     if (tab && ["general", "suggestions", "report"].includes(tab)) {
       activeTab = tab;
     }
-    const nameEl = document.getElementById("commentName");
-    if (nameEl) {
-      try {
-        const saved = typeof localStorage !== "undefined" ? localStorage.getItem(NAME_KEY) : "";
-        if (saved) nameEl.value = saved;
-      } catch (_) {}
-    }
+    syncNameUI();
     const noteEl = document.getElementById("commentFilterNote");
     if (noteEl && noteEl.classList) noteEl.classList.add("hidden");
     if (onOpenCb) onOpenCb();
