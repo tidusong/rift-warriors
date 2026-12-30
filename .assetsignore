@@ -15,3 +15,4 @@ wrangler.jsonc
 .gitignore
 .assetsignore
 README.md
+.github
