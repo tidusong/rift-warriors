@@ -9,8 +9,9 @@ const Cutscene = (() => {
     return im;
   }
 
-  const PANEL_DUR = 4.5;
-  const PANEL_MAX_DUR = 9.5; // safety ceiling if browser speechSynthesis never fires onend
+  const PANEL_DUR = 4.2; // reading time when Voice is muted
+  const POST_SPEECH_PAUSE = 0.4; // crisp cinematic beat after narrator finishes
+  const PANEL_MAX_DUR = 9.5; // safety ceiling if audio playback never fires onend
   const PANEL_COUNT = 5;
   const TOTAL_DUR = PANEL_DUR * PANEL_COUNT;
   const FADE_DUR = 0.65;
@@ -115,6 +116,7 @@ const Cutscene = (() => {
   let panelIdx = 0;
   let panelTime = 0;
   let speechDone = false;
+  let speechDoneAt = null;
   let chosenFaction = "sunforged";
   let onComplete = null;
 
@@ -124,6 +126,7 @@ const Cutscene = (() => {
     const panel = sc.panels[idx];
     const isSun = chosenFaction === "sunforged";
     speechDone = false;
+    speechDoneAt = null;
 
     if (panel.fx === "motes") AudioSFX.storyPeace(isSun);
     else if (panel.fx === "rift") AudioSFX.storyRift();
@@ -133,7 +136,10 @@ const Cutscene = (() => {
 
     const tokenIdx = idx;
     AudioSFX.speakStory(panel.text, () => {
-      if (active && panelIdx === tokenIdx) speechDone = true;
+      if (active && panelIdx === tokenIdx && !speechDone) {
+        speechDone = true;
+        speechDoneAt = panelTime;
+      }
     }, panel.voice);
   }
 
@@ -189,8 +195,10 @@ const Cutscene = (() => {
   function update(dt) {
     if (!active || paused) return;
     panelTime += dt;
-    // Smart-sync pacing: wait at least PANEL_DUR AND let narrator finish cleanly (up to PANEL_MAX_DUR)
-    const readyToAdvance = (panelTime >= PANEL_DUR && speechDone) || panelTime >= PANEL_MAX_DUR;
+    const voiceOn = typeof AudioSFX !== "undefined" && AudioSFX.isVoiceOn();
+    const readyToAdvance = voiceOn
+      ? (speechDone && speechDoneAt !== null && panelTime - speechDoneAt >= POST_SPEECH_PAUSE) || panelTime >= PANEL_MAX_DUR
+      : panelTime >= PANEL_DUR;
     if (readyToAdvance) {
       nextPanel();
     }
