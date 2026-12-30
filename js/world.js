@@ -1388,7 +1388,7 @@ const WorldArt = (() => {
   }
 
   // =========================================================================
-  // THEMED FRAMED DUNGEON ARENA (Matches Screenshot: Archway, Crystals, Waterfalls, Traps & Crates)
+  // UPGRADED "WOW" THEMED DUNGEON ARENA (Light shafts, rune mosaic, masonry, waterfalls & braziers)
   // =========================================================================
   function drawDungeonArena(ctx, world, expCfg, factionId, time) {
     const th = (expCfg && expCfg.theme) || {
@@ -1398,100 +1398,199 @@ const WorldArt = (() => {
     };
     const w = world.width;
     const h = world.height;
+    const ax = w / 2;
+    const cy = h / 2 + 24;
 
-    // 1. Stone/cave floor base
+    // 1. Rich cave/courtyard floor base with radial depth glow from center clearing
     ctx.fillStyle = th.floor;
     ctx.fillRect(0, 0, w, h);
+    const floorGlow = ctx.createRadialGradient(ax, cy, 40, ax, cy, Math.max(w, h) * 0.62);
+    floorGlow.addColorStop(0, "rgba(255, 255, 255, 0.09)");
+    floorGlow.addColorStop(0.6, "rgba(0, 0, 0, 0.02)");
+    floorGlow.addColorStop(1, "rgba(6, 5, 12, 0.42)");
+    ctx.fillStyle = floorGlow;
+    ctx.fillRect(0, 0, w, h);
 
-    // Organic soft textured floor patches
-    for (let i = 0; i < 42; i++) {
-      const px = 80 + rngHash(i * 7 + 1) * (w - 160);
-      const py = 120 + rngHash(i * 7 + 2) * (h - 200);
-      ctx.fillStyle = th.floorAlt;
-      ctx.beginPath();
-      ctx.ellipse(px, py, 36 + rngHash(i + 3) * 32, 18 + rngHash(i + 4) * 18, 0, 0, Math.PI * 2);
+    // Subtle beveled flagstones scattered across the battleground
+    for (let i = 0; i < 48; i++) {
+      const fx = 84 + rngHash(i * 7 + 1) * (w - 168);
+      const fy = 128 + rngHash(i * 7 + 2) * (h - 200);
+      const fw = 34 + rngHash(i + 3) * 32;
+      const fh = 18 + rngHash(i + 4) * 16;
+      ctx.fillStyle = i % 2 === 0 ? th.floorAlt : "rgba(255, 255, 255, 0.045)";
+      roundRectPath(ctx, fx - fw / 2, fy - fh / 2, fw, fh, 6);
       ctx.fill();
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.14)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
     }
 
-    // Center faint stepping path down from the top archway
-    ctx.fillStyle = "rgba(0, 0, 0, 0.14)";
-    roundRectPath(ctx, w / 2 - 72, 92, 144, h - 140, 48);
+    // Center processional walkway leading down from the north cave archway
+    ctx.fillStyle = "rgba(0, 0, 0, 0.18)";
+    roundRectPath(ctx, ax - 76, 92, 152, h - 130, 52);
     ctx.fill();
+    ctx.strokeStyle = th.accent;
+    ctx.globalAlpha = 0.22;
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, ax - 66, 96, 132, h - 138, 46);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
 
-    // 2. Sculpted rock/castle border wall around all 4 edges
+    // Ornate central inlaid combat rune medallion
+    const medR = Math.min(185, Math.min(w, h) * 0.25);
+    ctx.save();
+    ctx.translate(ax, cy);
+    ctx.strokeStyle = th.accent;
+    ctx.globalAlpha = 0.28 + Math.sin(time * 2.2) * 0.08;
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, 0, medR, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, medR * 0.78, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([12, 10]);
+    ctx.lineDashOffset = -time * 18;
+    ctx.beginPath(); ctx.arc(0, 0, medR * 0.56, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    // 8 compass rune spokes
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * medR * 0.58, Math.sin(a) * medR * 0.58);
+      ctx.lineTo(Math.cos(a) * medR * 0.76, Math.sin(a) * medR * 0.76);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 2. Deep 2.5D Wall Drop Shadows onto the floor
+    const nShadow = ctx.createLinearGradient(0, 108, 0, 168);
+    nShadow.addColorStop(0, "rgba(0, 0, 0, 0.52)");
+    nShadow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = nShadow;
+    ctx.fillRect(58, 108, w - 116, 60);
+
+    // 3. Sculpted Multi-Layer Rock/Castle Border Walls
     ctx.fillStyle = th.wall;
     ctx.fillRect(0, 0, w, 108);      // North back wall
     ctx.fillRect(0, 0, 58, h);       // West cliff wall
     ctx.fillRect(w - 58, 0, 58, h);  // East cliff wall
     ctx.fillRect(0, h - 42, w, 42);  // South ledge wall
 
-    // Faceted rock / trim ledge along top wall
-    for (let x = 20; x < w - 20; x += 68) {
-      ctx.fillStyle = th.wallTop;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
-      roundRectPath(ctx, x, 64 + (Math.sin(x * 0.05) * 6), 64, 48, 8);
-      ctx.fill();
-      ctx.stroke();
+    // Beveled stone masonry courses along the north wall
+    for (let row = 0; row < 2; row++) {
+      const ry = row === 0 ? 12 : 58;
+      const off = row === 0 ? 0 : 34;
+      for (let x = -16 + off; x < w + 16; x += 72) {
+        ctx.fillStyle = row === 0 ? th.wall : th.wallTop;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.4;
+        roundRectPath(ctx, x, ry + Math.sin(x * 0.04) * 3, 66, 46, 7);
+        ctx.fill();
+        ctx.stroke();
+        // Top highlight bevel
+        ctx.fillStyle = "rgba(255, 255, 255, 0.09)";
+        ctx.fillRect(x + 6, ry + 5 + Math.sin(x * 0.04) * 3, 54, 6);
+      }
     }
-    // Side rock facets
-    for (let y = 90; y < h - 40; y += 72) {
+    // Side rock facets with bevel highlight
+    for (let y = 90; y < h - 40; y += 70) {
       for (const sx of [0, w - 58]) {
         ctx.fillStyle = th.wallTop;
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.2;
-        roundRectPath(ctx, sx + 4, y, 50, 66, 8);
+        ctx.lineWidth = 2.3;
+        roundRectPath(ctx, sx + 4, y, 50, 64, 8);
         ctx.fill();
         ctx.stroke();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+        ctx.fillRect(sx + 10, y + 6, 38, 6);
       }
     }
+    // Hanging stalactites / vines along north cliff overhang
+    for (let x = 80; x < w - 80; x += 110) {
+      if (Math.abs(x - ax) < 155) continue;
+      const len = 18 + (Math.sin(x * 0.2) * 0.5 + 0.5) * 20;
+      ctx.beginPath();
+      ctx.moveTo(x - 10, 102);
+      ctx.lineTo(x, 102 + len);
+      ctx.lineTo(x + 10, 102);
+      ctx.closePath();
+      fillStroke(ctx, th.wallTop, INK, 1.8);
+    }
 
-    // 3. Grand Carved Stone Cave Archway dead-center on the North Wall!
-    const ax = w / 2;
-    ctx.fillStyle = "#0e0c14";
+    // 4. Dramatic Volumetric Light Shafts streaming from North Archway!
+    ctx.save();
+    const beamG = ctx.createLinearGradient(ax, 60, ax, h * 0.65);
+    beamG.addColorStop(0, th.glow);
+    beamG.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = beamG;
+    ctx.globalAlpha = 0.14 + Math.sin(time * 1.8) * 0.03;
     ctx.beginPath();
-    ctx.arc(ax, 92, 62, Math.PI, 0);
-    ctx.lineTo(ax + 62, 114);
-    ctx.lineTo(ax - 62, 114);
+    ctx.moveTo(ax - 55, 86);
+    ctx.lineTo(ax + 55, 86);
+    ctx.lineTo(ax + 210, h * 0.65);
+    ctx.lineTo(ax - 210, h * 0.65);
     ctx.closePath();
-    fillStroke(ctx, "#0e0c14", INK, 3);
+    ctx.fill();
+    ctx.restore();
 
-    // Thick archway stone rim
-    ctx.strokeStyle = th.wallTop;
-    ctx.lineWidth = 16;
+    // 5. Grand Carved Stone Cave Archway dead-center on the North Wall!
+    ctx.fillStyle = "#0b0912";
     ctx.beginPath();
-    ctx.arc(ax, 92, 68, Math.PI, 0);
+    ctx.arc(ax, 92, 64, Math.PI, 0);
+    ctx.lineTo(ax + 64, 114);
+    ctx.lineTo(ax - 64, 114);
+    ctx.closePath();
+    fillStroke(ctx, "#0b0912", INK, 3);
+
+    // Thick sculpted keystone archway rim
+    ctx.strokeStyle = th.wallTop;
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.arc(ax, 92, 70, Math.PI, 0);
     ctx.stroke();
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(ax, 92, 76, Math.PI, 0);
+    ctx.arc(ax, 92, 79, Math.PI, 0);
     ctx.stroke();
+    // Glowing Keystone crest
+    roundRectPath(ctx, ax - 14, 10, 28, 22, 5);
+    fillStroke(ctx, th.crystal, INK, 2.2);
 
-    // 4. Twin glowing corner Waterfalls / Lava Falls & flanking Crystal / Lantern Pillars!
+    // 6. Animated Twin Corner Waterfalls / Lava Cascades + Glowing Crystal Pillars & Flickering Braziers!
     for (const side of [-1, 1]) {
-      // Waterfall / lava stream pouring into corner pools
-      const wx = side < 0 ? 110 : w - 110;
-      const flowPulse = 0.72 + Math.sin(time * 5 + side) * 0.14;
+      const wx = side < 0 ? 116 : w - 116;
+      const flowPulse = 0.78 + Math.sin(time * 5 + side) * 0.12;
       ctx.save();
       ctx.fillStyle = th.water;
       ctx.globalAlpha = flowPulse;
-      ctx.fillRect(wx - 22, 22, 44, 96);
+      ctx.fillRect(wx - 24, 16, 48, 102);
+      // Animated falling foam streaks
+      ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+      for (let s = 0; s < 3; s++) {
+        const fy = 18 + ((time * 95 + s * 34) % 90);
+        ctx.fillRect(wx - 16 + s * 13, fy, 4, 18);
+      }
+      // Pool + rippling splash ring
+      ctx.fillStyle = th.water;
       ctx.beginPath();
-      ctx.ellipse(wx, 118, 42, 18, 0, 0, Math.PI * 2);
+      ctx.ellipse(wx, 120, 48, 20, 0, 0, Math.PI * 2);
       ctx.fill();
+      const rp = (time * 0.9 + (side < 0 ? 0 : 0.5)) % 1;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - rp) * 0.55})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(wx, 120, 14 + rp * 32, 6 + rp * 12, 0, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
 
-      // Flanking glowing crystal clusters / braziers beside the archway!
-      const cx = ax + side * 116;
-      const cy = 96;
-      roundRectPath(ctx, cx - 22, cy - 28, 44, 46, 5);
-      fillStroke(ctx, th.wall, INK, 2.4);
-
+      // Flanking carved Crystal Pedestals beside the archway!
+      const cx = ax + side * 122;
+      const cy = 100;
+      roundRectPath(ctx, cx - 24, cy - 30, 48, 48, 6);
+      fillStroke(ctx, th.wall, INK, 2.6);
       ctx.save();
       ctx.shadowColor = th.crystal;
-      ctx.shadowBlur = 16 + Math.sin(time * 3.5 + side) * 4;
-      for (const [ox, hC, wC] of [[-10, 32, 12], [0, 46, 16], [10, 28, 12]]) {
+      ctx.shadowBlur = 20 + Math.sin(time * 3.5 + side) * 6;
+      for (const [ox, hC, wC] of [[-12, 34, 13], [0, 52, 18], [12, 30, 13]]) {
         ctx.beginPath();
         ctx.moveTo(cx + ox - wC / 2, cy - 24);
         ctx.lineTo(cx + ox, cy - 24 - hC);
@@ -1500,32 +1599,44 @@ const WorldArt = (() => {
         fillStroke(ctx, th.crystal, INK, 2);
       }
       ctx.restore();
+
+      // Flickering wall braziers along outer flanks
+      const bx = side < 0 ? 84 : w - 84;
+      const by = h * 0.52;
+      const flk = 9 + Math.sin(time * 12 + side) * 2.5;
+      const bg = ctx.createRadialGradient(bx, by, 4, bx, by, 85);
+      bg.addColorStop(0, "rgba(255, 210, 120, 0.35)");
+      bg.addColorStop(1, "rgba(255, 110, 30, 0)");
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(bx, by, 85, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffaa40";
+      ctx.beginPath(); ctx.arc(bx, by, flk, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Corner decorative crystal/mushroom clusters on the bottom edges
-    for (const [mx, my] of [[78, h - 62], [w - 78, h - 62], [90, 148], [w - 90, 148]]) {
+    // Corner glowing mushroom / crystal clusters
+    for (const [mx, my] of [[80, h - 62], [w - 80, h - 62], [92, 168], [w - 92, 168]]) {
       ctx.save();
       ctx.fillStyle = th.crystal;
       ctx.shadowColor = th.crystal;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 12;
       ctx.beginPath();
-      ctx.arc(mx, my - 8, 9, Math.PI, 0);
+      ctx.arc(mx, my - 8, 10, Math.PI, 0);
       ctx.closePath();
       ctx.fill();
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "#e8dfc8";
-      ctx.fillRect(mx - 3, my - 8, 6, 10);
+      ctx.fillStyle = "#ede6d6";
+      ctx.fillRect(mx - 3.5, my - 8, 7, 11);
       ctx.restore();
     }
 
-    // Ambient sparkles drifting across the dungeon floor
-    for (let i = 0; i < 18; i++) {
-      const sx = 90 + ((rngHash(i * 13 + 3) * (w - 180) + time * 12) % (w - 180));
-      const sy = 120 + ((rngHash(i * 13 + 5) * (h - 200) - time * 8 + h * 4) % (h - 200));
+    // Ambient floating fireflies / dust sparkles
+    for (let i = 0; i < 24; i++) {
+      const sx = 90 + ((rngHash(i * 13 + 3) * (w - 180) + time * 14) % (w - 180));
+      const sy = 120 + ((rngHash(i * 13 + 5) * (h - 200) - time * 9 + h * 4) % (h - 200));
       ctx.fillStyle = th.glow;
-      ctx.globalAlpha = 0.28 + Math.sin(time * 4 + i) * 0.18;
+      ctx.globalAlpha = 0.28 + Math.sin(time * 4 + i) * 0.2;
       ctx.beginPath();
-      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 2.3 + (i % 2) * 0.8, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;

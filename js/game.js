@@ -389,8 +389,10 @@
     mode = "paused";
     const mainV = document.getElementById("pauseMainView");
     const ctrlV = document.getElementById("pauseControlsView");
+    const hudV = document.getElementById("pauseHudView");
     if (mainV && mainV.classList) mainV.classList.remove("hidden");
     if (ctrlV && ctrlV.classList) ctrlV.classList.add("hidden");
+    if (hudV && hudV.classList) hudV.classList.add("hidden");
     const note = document.getElementById("pauseSaveNote");
     if (note) note.textContent = "Progress autosaves in this browser.";
     syncPauseUI();
@@ -2993,6 +2995,7 @@
     if (el) el.addEventListener("click", fn);
   };
   addClick("btnClosePause", closeModals);
+  addClick("btnHudSettings", () => { if (faction) openPauseMenu(); });
   addClick("btnPauseResume", closeModals);
   addClick("btnPauseControls", () => {
     document.getElementById("pauseMainView").classList.add("hidden");
@@ -3002,6 +3005,160 @@
     document.getElementById("pauseControlsView").classList.add("hidden");
     document.getElementById("pauseMainView").classList.remove("hidden");
   });
+
+  // HUD Customizer (Toggle widgets, Resize 70%–130%, Drag-to-Move, Reset)
+  const HUD_KEY = "rift_warriors_hud_v1";
+  const DEFAULT_HUD = {
+    scale: 100,
+    visible: { quest: true, spellbook: true, bag: true, trophies: true, ranks: true, comments: true },
+    offsets: {}
+  };
+  let hudCfg = JSON.parse(JSON.stringify(DEFAULT_HUD));
+  let hudEditMode = false;
+
+  function loadHudConfig() {
+    try {
+      const raw = localStorage.getItem(HUD_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.scale === "number") hudCfg.scale = clamp(parsed.scale, 70, 130);
+        if (parsed.visible) hudCfg.visible = { ...DEFAULT_HUD.visible, ...parsed.visible };
+        if (parsed.offsets) hudCfg.offsets = { ...parsed.offsets };
+      }
+    } catch (_) {}
+  }
+
+  function saveHudConfig() {
+    try { localStorage.setItem(HUD_KEY, JSON.stringify(hudCfg)); } catch (_) {}
+  }
+
+  const HUD_WIDGETS = [
+    { key: "playerFrame", sel: ".player-frame", baseTransform: "" },
+    { key: "topRight", sel: "#hudTopRight", baseTransform: "" },
+    { key: "actionWrap", sel: "#hudActionWrap", baseTransform: "translateX(-50%) " },
+    { key: "dock", sel: "#hudDock", baseTransform: "" }
+  ];
+
+  const qs = (sel) => (typeof document.querySelector === "function" ? document.querySelector(sel) : null);
+
+  function applyHudConfig() {
+    const s = (hudCfg.scale || 100) / 100;
+    const questEl = document.getElementById("hudQuestBanner");
+    if (questEl && questEl.classList) questEl.classList.toggle("hidden", !hudCfg.visible.quest);
+
+    let anyDock = false;
+    ["spellbook", "bag", "trophies", "ranks", "comments"].forEach((w) => {
+      const btn = qs(`.dock-btn[data-widget="${w}"]`);
+      const show = hudCfg.visible[w] !== false;
+      if (btn && btn.classList) btn.classList.toggle("hidden", !show);
+      if (show) anyDock = true;
+    });
+    const dockEl = document.getElementById("hudDock");
+    if (dockEl && dockEl.classList) dockEl.classList.toggle("hidden", !anyDock);
+
+    HUD_WIDGETS.forEach((w) => {
+      const el = qs(w.sel);
+      if (!el || !el.style) return;
+      const off = hudCfg.offsets[w.key] || { x: 0, y: 0 };
+      el.style.transform = `translate(${off.x}px, ${off.y}px) ${w.baseTransform}scale(${s})`.trim();
+    });
+
+    const scaleVal = document.getElementById("hudScaleVal");
+    if (scaleVal) scaleVal.textContent = `${hudCfg.scale}%`;
+    const filled = Math.round(((hudCfg.scale - 70) / 60) * 20);
+    renderSegmentedBars("hudScaleBars", filled, (i) => {
+      hudCfg.scale = 70 + i * 3;
+      saveHudConfig();
+      applyHudConfig();
+    });
+    const mapChk = {
+      chkQuest: "quest", chkSpellbook: "spellbook", chkBag: "bag",
+      chkTrophies: "trophies", chkRanks: "ranks", chkComments: "comments"
+    };
+    Object.keys(mapChk).forEach((id) => {
+      const cb = document.getElementById(id);
+      if (cb) cb.checked = hudCfg.visible[mapChk[id]] !== false;
+    });
+  }
+
+  function setHudEditMode(on) {
+    hudEditMode = !!on;
+    const banner = document.getElementById("hudEditBanner");
+    if (banner && banner.classList) banner.classList.toggle("hidden", !hudEditMode);
+    HUD_WIDGETS.forEach((w) => {
+      const el = qs(w.sel);
+      if (el && el.classList) el.classList.toggle("hud-draggable", hudEditMode);
+    });
+  }
+
+  let dragTarget = null;
+  HUD_WIDGETS.forEach((w) => {
+    const el = qs(w.sel);
+    if (!el || !el.addEventListener) return;
+    el.addEventListener("pointerdown", (e) => {
+      if (!hudEditMode) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const off = hudCfg.offsets[w.key] || { x: 0, y: 0 };
+      dragTarget = { key: w.key, startX: e.clientX, startY: e.clientY, origX: off.x, origY: off.y };
+      if (el.setPointerCapture) try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!dragTarget) return;
+    hudCfg.offsets[dragTarget.key] = {
+      x: Math.round(dragTarget.origX + (e.clientX - dragTarget.startX)),
+      y: Math.round(dragTarget.origY + (e.clientY - dragTarget.startY))
+    };
+    applyHudConfig();
+  });
+  window.addEventListener("pointerup", () => {
+    if (!dragTarget) return;
+    dragTarget = null;
+    saveHudConfig();
+  });
+
+  addClick("btnPauseHudEdit", () => {
+    document.getElementById("pauseMainView").classList.add("hidden");
+    document.getElementById("pauseHudView").classList.remove("hidden");
+    applyHudConfig();
+  });
+  addClick("btnHudBack", () => {
+    document.getElementById("pauseHudView").classList.add("hidden");
+    document.getElementById("pauseMainView").classList.remove("hidden");
+  });
+  [
+    ["chkQuest", "quest"], ["chkSpellbook", "spellbook"], ["chkBag", "bag"],
+    ["chkTrophies", "trophies"], ["chkRanks", "ranks"], ["chkComments", "comments"]
+  ].forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", () => {
+      hudCfg.visible[key] = el.checked;
+      saveHudConfig();
+      applyHudConfig();
+    });
+  });
+  addClick("btnHudScaleMinus", () => { hudCfg.scale = clamp(hudCfg.scale - 5, 70, 130); saveHudConfig(); applyHudConfig(); });
+  addClick("btnHudScalePlus", () => { hudCfg.scale = clamp(hudCfg.scale + 5, 70, 130); saveHudConfig(); applyHudConfig(); });
+  addClick("btnHudDragStart", () => {
+    closeModals();
+    setHudEditMode(true);
+    toast("Drag any dashed HUD widget to reposition it!");
+  });
+  addClick("btnFinishHudEdit", () => {
+    setHudEditMode(false);
+    saveHudConfig();
+    toast("HUD layout saved!");
+  });
+  addClick("btnHudReset", () => {
+    hudCfg = JSON.parse(JSON.stringify(DEFAULT_HUD));
+    saveHudConfig();
+    applyHudConfig();
+    AudioSFX.click();
+    toast("HUD layout reset to default.");
+  });
+  loadHudConfig();
+  applyHudConfig();
   addClick("btnPauseSave", () => saveGame(true));
   addClick("btnPauseLoad", () => loadGame());
   addClick("btnBrightMinus", () => { settings.brightness = clamp(settings.brightness - 5, 20, 120); persistSettings(); applySettings(); });

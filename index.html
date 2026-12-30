@@ -136,22 +136,25 @@
         </div>
       </div>
 
-      <!-- Top-Right Quest & Gold -->
-      <div class="quest-panel">
-        <div class="stage-row">
-          <span id="hudStage">Stage 1: Dawnspire Outpost</span>
-          <span class="gold-pill">● <span id="hudGold">45</span>g</span>
+      <!-- Top-Right Clean Ornate Gold + Settings + Floating Quest Ribbon -->
+      <div id="hudTopRight" class="hud-top-right">
+        <div class="hud-currency-row">
+          <div class="gold-crest">
+            <span class="gold-coin-icon">●</span>
+            <span id="hudGold">45</span><span class="gold-unit">g</span>
+          </div>
+          <button id="btnAdminSkip" class="ornate-icon-btn admin-skip-btn hidden" title="Admin Skip Stage">⚡</button>
+          <button id="btnHudSettings" class="ornate-icon-btn" title="Pause &amp; Settings (Esc)">⚙️</button>
         </div>
-        <div class="quest-title" id="hudQuestTitle">Seek the Trainer &amp; Clear the Scouts</div>
-        <div class="quest-desc" id="hudQuestDesc">Defeat 5 Ashbound Raiders</div>
-        <div class="quest-actions">
-          <button id="btnOpenTrainer" class="mini-btn trainer-btn hidden">📖 Train Abilities (F)</button>
-          <button id="btnOpenSpellbook" class="mini-btn">Spellbook (K)</button>
-          <button id="btnOpenBag" class="mini-btn">🎒 Bag (I)</button>
-          <button id="btnOpenAch" class="mini-btn">🏆 Trophies</button>
-          <button id="btnOpenLeader" class="mini-btn">📊 Ranks</button>
-          <button id="btnOpenCommentsHud" class="mini-btn">💬 Comments</button>
-          <button id="btnAdminSkip" class="mini-btn admin-skip-btn hidden">⚡ Skip (Admin)</button>
+
+        <div id="hudQuestBanner" class="quest-ribbon">
+          <div class="quest-ribbon-stage">
+            <span class="quest-diamond">◆</span>
+            <span id="hudStage">Stage 1: Dawnspire Outpost</span>
+          </div>
+          <div class="quest-ribbon-title" id="hudQuestTitle">Seek the Trainer &amp; Clear the Scouts</div>
+          <div class="quest-ribbon-desc" id="hudQuestDesc">Defeat 5 Ashbound Raiders</div>
+          <button id="btnOpenTrainer" class="mini-btn trainer-btn hidden" style="margin-top:6px;">📖 Train Abilities (F)</button>
         </div>
       </div>
 
@@ -164,9 +167,24 @@
         </div>
       </div>
 
-      <!-- Bottom Action Bar -->
-      <div class="action-bar-wrap">
+      <!-- Bottom Action Bar (unlocked abilities + potions only!) -->
+      <div id="hudActionWrap" class="action-bar-wrap">
         <div id="actionBar" class="action-bar"></div>
+      </div>
+
+      <!-- Bottom-Right Sleek Ornate Utility Dock (customizable!) -->
+      <div id="hudDock" class="hud-dock">
+        <button id="btnOpenSpellbook" class="dock-btn" data-widget="spellbook" title="Spellbook (K)">📖</button>
+        <button id="btnOpenBag" class="dock-btn" data-widget="bag" title="Equipment &amp; Loot (I)">🎒</button>
+        <button id="btnOpenAch" class="dock-btn" data-widget="trophies" title="Trophies &amp; Achievements">🏆</button>
+        <button id="btnOpenLeader" class="dock-btn" data-widget="ranks" title="Hall of Champions (Ranks)">📊</button>
+        <button id="btnOpenCommentsHud" class="dock-btn" data-widget="comments" title="Community Board &amp; Chat">💬</button>
+      </div>
+
+      <!-- Edit Layout Banner (shown while dragging HUD widgets!) -->
+      <div id="hudEditBanner" class="hud-edit-banner hidden">
+        <span>🎨 Drag HUD widgets to move them!</span>
+        <button id="btnFinishHudEdit" class="pause-btn accent" style="padding:5px 14px;font-size:12px;">Done</button>
       </div>
 
       <!-- Floating Prompt -->
@@ -334,7 +352,10 @@
             <button id="btnPauseNew" class="pause-btn">New game</button>
             <button id="btnPauseFullscreen" class="pause-btn">Full screen</button>
           </div>
-          <button id="btnPauseComments" class="pause-btn" style="width:100%;">💬 Comments &amp; Bug Reports</button>
+          <div class="pause-grid">
+            <button id="btnPauseHudEdit" class="pause-btn accent">🎨 Customize HUD</button>
+            <button id="btnPauseComments" class="pause-btn">💬 Comments &amp; Reports</button>
+          </div>
 
           <div class="pause-save-note" id="pauseSaveNote">Progress autosaves in this browser.</div>
           <div class="pause-footer-hints">
@@ -348,14 +369,39 @@
           <div class="controls-list">
             <div class="ctrl-row"><kbd>W A S D / Arrows</kbd><span>Move hero</span></div>
             <div class="ctrl-row"><kbd>Left Click / Space</kbd><span>Basic attack</span></div>
-            <div class="ctrl-row"><kbd>Q E R 1 2 3</kbd><span>Cast abilities</span></div>
+            <div class="ctrl-row"><kbd>Shift</kbd><span>Dodge roll (i-frames)</span></div>
+            <div class="ctrl-row"><kbd>Q E R 1–7</kbd><span>Cast learned abilities</span></div>
             <div class="ctrl-row"><kbd>H</kbd><span>Drink Healing Potion</span></div>
-            <div class="ctrl-row"><kbd>F</kbd><span>Interact (Trainer, NPCs, Chest)</span></div>
-            <div class="ctrl-row"><kbd>K</kbd><span>Open Spellbook</span></div>
+            <div class="ctrl-row"><kbd>F</kbd><span>Interact (Trainer, NPCs, Chests)</span></div>
+            <div class="ctrl-row"><kbd>I / K</kbd><span>Bag / Spellbook</span></div>
             <div class="ctrl-row"><kbd>Esc</kbd><span>Pause &amp; Settings menu</span></div>
             <div class="ctrl-row"><kbd>Shift + F</kbd><span>Toggle Full screen</span></div>
           </div>
           <button id="btnControlsBack" class="pause-btn accent" style="width:100%;margin-top:8px;">Back to Pause Menu</button>
+        </div>
+
+        <div id="pauseHudView" class="pause-body hidden">
+          <div class="pause-status-pill">🎨 Customize HUD (Toggle, Resize &amp; Move)</div>
+          <div class="hud-toggles-grid">
+            <label class="hud-toggle-chip"><input type="checkbox" id="chkQuest" checked /> Quest Banner</label>
+            <label class="hud-toggle-chip"><input type="checkbox" id="chkSpellbook" checked /> 📖 Spellbook</label>
+            <label class="hud-toggle-chip"><input type="checkbox" id="chkBag" checked /> 🎒 Bag</label>
+            <label class="hud-toggle-chip"><input type="checkbox" id="chkTrophies" checked /> 🏆 Trophies</label>
+            <label class="hud-toggle-chip"><input type="checkbox" id="chkRanks" checked /> 📊 Ranks</label>
+            <label class="hud-toggle-chip"><input type="checkbox" id="chkComments" checked /> 💬 Comments</label>
+          </div>
+          <div class="pause-slider-row" style="margin-top:6px;">
+            <span class="pause-slider-label">HUD Size</span>
+            <button id="btnHudScaleMinus" class="pause-step-btn">-</button>
+            <div id="hudScaleBars" class="pause-bars mint"></div>
+            <button id="btnHudScalePlus" class="pause-step-btn">+</button>
+            <span id="hudScaleVal" class="pause-pct">100%</span>
+          </div>
+          <div class="pause-grid" style="margin-top:6px;">
+            <button id="btnHudDragStart" class="pause-btn accent">✋ Move Widgets</button>
+            <button id="btnHudReset" class="pause-btn">↺ Reset Layout</button>
+          </div>
+          <button id="btnHudBack" class="pause-btn" style="width:100%;">Back to Pause Menu</button>
         </div>
       </div>
     </div>

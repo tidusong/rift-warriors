@@ -1918,3 +1918,236 @@ html, body {
   max-width: 96vw;
   overflow-x: auto;
 }
+
+/* ORNATE TOP-RIGHT HUD (Gold Crest + Icon Buttons + Floating Quest Ribbon) */
+.hud-top-right {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+  transform-origin: top right;
+}
+
+.hud-currency-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gold-crest {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(36, 28, 18, 0.94), rgba(18, 14, 10, 0.96));
+  border: 1.5px solid #d4ad55;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 232, 168, 0.35);
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffe8a3;
+  letter-spacing: 0.4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gold-coin-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff0a8, #c88d1e);
+  color: #5c3a04;
+  font-size: 11px;
+  box-shadow: inset 0 0 0 1px #7d500a;
+}
+
+.gold-unit {
+  font-size: 12px;
+  font-weight: 700;
+  color: #d4ad55;
+  margin-left: 1px;
+}
+
+.ornate-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(212, 173, 85, 0.72);
+  background: linear-gradient(180deg, rgba(32, 36, 56, 0.94), rgba(16, 18, 28, 0.96));
+  color: #f6e0a2;
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 232, 168, 0.22);
+  transition: transform 0.14s ease, border-color 0.14s ease, filter 0.14s ease;
+}
+
+.ornate-icon-btn:hover {
+  transform: translateY(-2px);
+  border-color: #ffe28a;
+  filter: brightness(1.12);
+}
+
+.quest-ribbon {
+  max-width: 280px;
+  text-align: right;
+  padding: 6px 12px 8px 18px;
+  background: linear-gradient(90deg, rgba(16, 18, 30, 0), rgba(14, 16, 28, 0.78) 42%, rgba(14, 16, 28, 0.88));
+  border-right: 2.5px solid #d4ad55;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+.quest-ribbon-stage {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.9px;
+  color: #f0c96c;
+  margin-bottom: 2px;
+}
+
+.quest-diamond {
+  color: #ffe28a;
+  font-size: 10px;
+}
+
+.quest-ribbon-title {
+  font-family: "Georgia", serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff6dc;
+  margin-bottom: 2px;
+}
+
+.quest-ribbon-desc {
+  font-size: 12px;
+  color: #d6deef;
+}
+
+/* ORNATE BOTTOM-RIGHT UTILITY DOCK */
+.hud-dock {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(24, 27, 42, 0.92), rgba(12, 14, 22, 0.95));
+  border: 1.5px solid rgba(212, 173, 85, 0.65);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 232, 168, 0.22);
+  pointer-events: auto;
+  transform-origin: bottom right;
+}
+
+.dock-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(180deg, rgba(46, 52, 78, 0.72), rgba(24, 27, 42, 0.85));
+  color: #f7eed6;
+  font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.dock-btn:hover {
+  transform: translateY(-3px) scale(1.06);
+  border-color: #f3ce78;
+  background: linear-gradient(180deg, rgba(78, 60, 34, 0.92), rgba(40, 30, 18, 0.95));
+  box-shadow: 0 6px 14px rgba(240, 192, 90, 0.25);
+}
+
+/* HUD CUSTOMIZER (Toggle, Resize & Drag-to-Move) */
+.player-frame {
+  transform-origin: top left;
+}
+
+.action-bar-wrap {
+  transform-origin: bottom center;
+}
+
+.hud-edit-banner {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(18, 22, 36, 0.96);
+  border: 2px solid #f3ce78;
+  color: #fff2cc;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+  pointer-events: auto;
+  z-index: 40;
+}
+
+.hud-toggles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.hud-toggle-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 6px;
+  background: #1d2133;
+  border: 1.5px solid #3c4363;
+  color: #e6ebf5;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hud-toggle-chip:hover {
+  border-color: #d4ad55;
+}
+
+.hud-toggle-chip input {
+  accent-color: #d4ad55;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.hud-draggable {
+  outline: 2px dashed rgba(243, 206, 120, 0.92) !important;
+  outline-offset: 4px;
+  cursor: grab !important;
+  pointer-events: auto !important;
+}
+
+.hud-draggable:active {
+  cursor: grabbing !important;
+}
+
+@media (max-width: 700px) {
+  .hud-toggles-grid { grid-template-columns: 1fr; }
+  .quest-ribbon { max-width: 210px; }
+  .dock-btn { width: 36px; height: 36px; font-size: 17px; }
+}
