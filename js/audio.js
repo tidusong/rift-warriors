@@ -15,6 +15,7 @@ const AudioSFX = (() => {
   }
 
   function tone(freq, dur, type = "sine", vol = 0.08, endFreq = null, delay = 0) {
+    if (masterMuted || sfxVolume <= 0) return;
     const c = ensure();
     if (!c) return;
     const t = c.currentTime + delay;
@@ -25,7 +26,7 @@ const AudioSFX = (() => {
     if (endFreq !== null) {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
     }
-    gain.gain.setValueAtTime(vol, t);
+    gain.gain.setValueAtTime(Math.max(0.0001, vol * sfxVolume), t);
     gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     osc.connect(gain);
     gain.connect(c.destination);
@@ -38,6 +39,9 @@ const AudioSFX = (() => {
   let musicPlaying = false;
   let musicMuted = false;
   let musicDucked = false;
+  let masterMuted = false;
+  let musicVolume = 0.5;
+  let sfxVolume = 0.7;
   let voiceMuted = false;
   let activeAudio = null;
   const voiceCache = new Map();
@@ -52,6 +56,7 @@ const AudioSFX = (() => {
   }
 
   function playNoiseBurst(dur, vol, filterType = "bandpass", freq = 800, endFreq = null, delay = 0) {
+    if (masterMuted || sfxVolume <= 0) return;
     const c = ensure();
     if (!c) return;
     const t = c.currentTime + delay;
@@ -65,7 +70,7 @@ const AudioSFX = (() => {
     }
     const gain = c.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(vol, t + Math.min(0.05, dur * 0.2));
+    gain.gain.linearRampToValueAtTime(Math.max(0.0001, vol * sfxVolume), t + Math.min(0.05, dur * 0.2));
     gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     src.connect(flt);
     flt.connect(gain);
@@ -76,10 +81,11 @@ const AudioSFX = (() => {
 
   function updateMusicGain() {
     if (!musicMaster || !ctx) return;
-    const targetVol = musicDucked ? 0.14 : 0.42;
+    const base = masterMuted || musicMuted ? 0.0001 : Math.max(0.0001, musicVolume * 0.72);
+    const targetVol = musicDucked ? base * 0.34 : base;
     try {
       musicMaster.gain.cancelScheduledValues(ctx.currentTime);
-      musicMaster.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.22);
+      musicMaster.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.16);
     } catch (_) {}
   }
 
@@ -412,6 +418,28 @@ const AudioSFX = (() => {
     },
     isVoiceOn() {
       return !voiceMuted;
+    },
+    setMusicVolume(v) {
+      musicVolume = Math.max(0, Math.min(1, v));
+      musicMuted = musicVolume <= 0;
+      updateMusicGain();
+    },
+    getMusicVolume() {
+      return musicVolume;
+    },
+    setSfxVolume(v) {
+      sfxVolume = Math.max(0, Math.min(1, v));
+    },
+    getSfxVolume() {
+      return sfxVolume;
+    },
+    setMuted(m) {
+      masterMuted = !!m;
+      if (masterMuted) this.stopSpeech();
+      updateMusicGain();
+    },
+    isMuted() {
+      return masterMuted;
     },
   };
 })();

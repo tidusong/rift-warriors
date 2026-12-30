@@ -20,6 +20,7 @@
   const trainerOverlay = document.getElementById("trainerOverlay");
   const spellbookOverlay = document.getElementById("spellbookOverlay");
   const npcOverlay = document.getElementById("npcOverlay");
+  const pauseOverlay = document.getElementById("pauseOverlay");
   const endOverlay = document.getElementById("endOverlay");
   const bossBarWrap = document.getElementById("bossBarWrap");
   const interactPrompt = document.getElementById("interactPrompt");
@@ -79,6 +80,235 @@
   let trainer = { x: 220, y: WORLD.height / 2 - 110 };
   let hoveredSide = "sunforged";
   let pendingFaction = null;
+  let autoSaveTimer = 0;
+
+  // Persistent Settings & Auto-Save (localStorage)
+  const SETTINGS_KEY = "rift_warriors_settings_v1";
+  const SAVE_KEY = "rift_warriors_save_v1";
+  const settings = {
+    brightness: 100, // 20..120 (%)
+    music: 50,       // 0..100 (%)
+    sfx: 70,         // 0..100 (%)
+    shakeFlash: true,
+    muted: false
+  };
+
+  function loadSettings() {
+    try {
+      const raw = typeof localStorage !== "undefined" ? localStorage.getItem(SETTINGS_KEY) : null;
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.brightness === "number") settings.brightness = clamp(parsed.brightness, 20, 120);
+      if (typeof parsed.music === "number") settings.music = clamp(parsed.music, 0, 100);
+      if (typeof parsed.sfx === "number") settings.sfx = clamp(parsed.sfx, 0, 100);
+      if (typeof parsed.shakeFlash === "boolean") settings.shakeFlash = parsed.shakeFlash;
+      if (typeof parsed.muted === "boolean") settings.muted = parsed.muted;
+    } catch (_) {}
+  }
+
+  function persistSettings() {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      }
+    } catch (_) {}
+  }
+
+  function applySettings() {
+    if (canvas && canvas.style) {
+      canvas.style.filter = `brightness(${settings.brightness / 100})`;
+    }
+    AudioSFX.setMusicVolume(settings.music / 100);
+    AudioSFX.setSfxVolume(settings.sfx / 100);
+    AudioSFX.setMuted(settings.muted);
+    syncPauseUI();
+  }
+
+  function getSavedData() {
+    try {
+      const raw = typeof localStorage !== "undefined" ? localStorage.getItem(SAVE_KEY) : null;
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      return data && data.factionId && FACTIONS[data.factionId] ? data : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveGame(manual = false) {
+    if (!faction || !player) return false;
+    try {
+      const payload = {
+        savedAt: Date.now(),
+        factionId: faction.id,
+        stageIdx,
+        stageCleared,
+        killsThisStage,
+        totalKills,
+        chestOpened: !!(villageState && villageState.chest && villageState.chest.opened),
+        player: {
+          x: player.x,
+          y: player.y,
+          hp: player.hp,
+          maxHp: player.maxHp,
+          shield: player.shield,
+          energy: player.energy,
+          maxEnergy: player.maxEnergy,
+          level: player.level,
+          xp: player.xp,
+          xpNext: player.xpNext,
+          gold: player.gold,
+          weaponTier: player.weaponTier,
+          armorTier: player.armorTier,
+          potions: player.potions,
+          dummyHits: player.dummyHits,
+          bountyDummyClaimed: player.bountyDummyClaimed,
+          bountyVanguardAccepted: player.bountyVanguardAccepted,
+          bountyVanguardClaimed: player.bountyVanguardClaimed,
+          ranks: { ...player.ranks }
+        }
+      };
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      }
+      syncContinueButton();
+      if (manual) {
+        AudioSFX.coin();
+        const note = document.getElementById("pauseSaveNote");
+        if (note) note.textContent = "Game saved to this browser!";
+        toast("Game saved!");
+      }
+      syncPauseUI();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function loadGame() {
+    const data = getSavedData();
+    if (!data) {
+      toast("No saved game found yet.");
+      return false;
+    }
+    AudioSFX.unlock();
+    AudioSFX.stopTitleMusic();
+    AudioSFX.horn();
+    faction = FACTIONS[data.factionId];
+    player = createFreshPlayer(data.factionId);
+    Object.assign(player, data.player);
+    player.ranks = { ...player.ranks, ...(data.player.ranks || {}) };
+    totalKills = data.totalKills || 0;
+    titleScreen.classList.remove("active");
+    factionOverlay.classList.remove("active");
+    endOverlay.classList.remove("active");
+    if (pauseOverlay) pauseOverlay.classList.remove("active");
+    hud.classList.remove("hidden");
+    const port = document.getElementById("hudPortrait");
+    port.textContent = faction.crest;
+    port.className = "portrait" + (faction.id === "ashbound" ? " ashbound" : "");
+    document.getElementById("hudName").textContent = faction.championName;
+    loadStage(clamp(data.stageIdx || 0, 0, faction.stages.length - 1));
+    stageCleared = !!data.stageCleared;
+    killsThisStage = data.killsThisStage || 0;
+    if (villageState && data.chestOpened) villageState.chest.opened = true;
+    player.x = clamp(data.player.x || player.x, 40, WORLD.width - 40);
+    player.y = clamp(data.player.y || player.y, 40, WORLD.height - 40);
+    player.hp = clamp(data.player.hp || player.maxHp, 1, player.maxHp);
+    player.energy = clamp(data.player.energy || player.maxEnergy, 0, player.maxEnergy);
+    buildActionBar();
+    updateHUD();
+    mode = "play";
+    toast(`Loaded ${faction.shortName} • ${faction.stages[stageIdx].name} (Lv ${player.level})`);
+    return true;
+  }
+
+  function syncContinueButton() {
+    const btn = document.getElementById("btnContinueSave");
+    const dot = document.getElementById("continueDot");
+    const hasSave = !!getSavedData();
+    if (btn && btn.classList) btn.classList.toggle("hidden", !hasSave);
+    if (dot && dot.classList) dot.classList.toggle("hidden", !hasSave);
+  }
+
+  function renderSegmentedBars(containerId, filledCount, onPick) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    el.innerHTML = "";
+    for (let i = 1; i <= 20; i++) {
+      const bar = document.createElement("div");
+      bar.className = "pause-bar" + (i <= filledCount ? " on" : "");
+      bar.addEventListener("click", () => onPick(i));
+      el.appendChild(bar);
+    }
+  }
+
+  function syncPauseUI() {
+    const status = document.getElementById("pauseStatus");
+    if (status && faction) {
+      status.textContent = `${faction.shortName} / ${faction.stages[stageIdx].name} / Lv ${player.level}`;
+    }
+    const loadBtn = document.getElementById("btnPauseLoad");
+    if (loadBtn) loadBtn.disabled = !getSavedData();
+
+    const brightVal = document.getElementById("brightVal");
+    const musicVal = document.getElementById("musicVal");
+    const sfxVal = document.getElementById("sfxVal");
+    if (brightVal) brightVal.textContent = `${settings.brightness}%`;
+    if (musicVal) musicVal.textContent = `${settings.music}%`;
+    if (sfxVal) sfxVal.textContent = `${settings.sfx}%`;
+
+    const brightFilled = Math.round(((settings.brightness - 20) / 100) * 20);
+    renderSegmentedBars("brightBars", brightFilled, (i) => {
+      settings.brightness = 20 + i * 5;
+      persistSettings();
+      applySettings();
+    });
+    renderSegmentedBars("musicBars", Math.round(settings.music / 5), (i) => {
+      settings.music = i * 5;
+      persistSettings();
+      applySettings();
+    });
+    renderSegmentedBars("sfxBars", Math.round(settings.sfx / 5), (i) => {
+      settings.sfx = i * 5;
+      persistSettings();
+      applySettings();
+      AudioSFX.click();
+    });
+
+    const shakeBtn = document.getElementById("btnToggleShake");
+    if (shakeBtn) shakeBtn.textContent = `Shake and flash ${settings.shakeFlash ? "ON" : "OFF"}`;
+    const muteBtn = document.getElementById("btnPauseMute");
+    if (muteBtn) muteBtn.textContent = settings.muted ? "Unmute" : "Mute";
+  }
+
+  function openPauseMenu() {
+    if (!pauseOverlay) return;
+    AudioSFX.click();
+    mode = "paused";
+    const mainV = document.getElementById("pauseMainView");
+    const ctrlV = document.getElementById("pauseControlsView");
+    if (mainV && mainV.classList) mainV.classList.remove("hidden");
+    if (ctrlV && ctrlV.classList) ctrlV.classList.add("hidden");
+    const note = document.getElementById("pauseSaveNote");
+    if (note) note.textContent = "Progress autosaves in this browser.";
+    syncPauseUI();
+    pauseOverlay.classList.add("active");
+  }
+
+  function toggleFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        if (document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } else if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  loadSettings();
 
   let player = createFreshPlayer("sunforged");
 
@@ -364,6 +594,7 @@
     }
     buildActionBar();
     updateHUD();
+    if (mode === "play") saveGame(false);
   }
 
   function spawnEnemy(x, y, sc, elite) {
@@ -602,6 +833,7 @@
     trainerOverlay.classList.remove("active");
     spellbookOverlay.classList.remove("active");
     if (npcOverlay) npcOverlay.classList.remove("active");
+    if (pauseOverlay) pauseOverlay.classList.remove("active");
     activeNpcRole = null;
     if (mode === "paused") mode = "play";
   }
@@ -624,6 +856,7 @@
     toast(`Drank Healing Potion (+${healAmt} HP). ${player.potions} left.`);
     buildActionBar();
     updateHUD();
+    if (mode === "play") saveGame(false);
   }
 
   // VILLAGE NPC MODALS (Blacksmith / Innkeeper / Scout)
@@ -1038,7 +1271,7 @@
     const isCrit = Math.random() < (heavy ? 0.24 : 0.14);
     const dmg = Math.round(amount * (isCrit ? 1.55 : 1));
     e.hp -= dmg;
-    e.hitFlash = 0.12;
+    e.hitFlash = settings.shakeFlash ? 0.12 : 0;
     if (isCrit) AudioSFX.crit();
     addFloater(e.x + (Math.random() - 0.5) * 18, e.y - e.r - 6, isCrit ? `${dmg}!` : `${dmg}`, isCrit ? "#ffe169" : "#fff", isCrit ? 19 : 14);
     spawnParticles(e.x, e.y, e.color, isCrit ? 10 : 5, 130, 0.35);
@@ -1104,6 +1337,7 @@
       AudioSFX.levelUp();
       effects.push({ type: "pillar", x: player.x, y: player.y, color: "#ffe17d", life: 0.9, maxLife: 0.9 });
       toast(`Level Up! You are now Level ${player.level}! Visit ${faction.trainer.name} for new ranks.`);
+      saveGame(false);
     }
   }
 
@@ -1170,6 +1404,13 @@
     }
 
     if (mode !== "play" || !faction) return;
+
+    // Periodic auto-save every 15 seconds while playing
+    autoSaveTimer += dt;
+    if (autoSaveTimer >= 15) {
+      autoSaveTimer = 0;
+      saveGame(false);
+    }
 
     // Cooldowns & regen
     player.attackCd = Math.max(0, player.attackCd - dt);
@@ -1424,8 +1665,9 @@
     }
 
     const sc = faction.stages[stageIdx];
-    const sx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
-    const sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+    const effShake = settings.shakeFlash ? shake : 0;
+    const sx = effShake > 0 ? (Math.random() - 0.5) * effShake : 0;
+    const sy = effShake > 0 ? (Math.random() - 0.5) * effShake : 0;
 
     ctx.save();
     ctx.translate(-camX + sx, -camY + sy);
@@ -1731,6 +1973,40 @@
   document.getElementById("btnOpenSpellbook").addEventListener("click", openSpellbook);
   document.getElementById("btnCloseSpellbook").addEventListener("click", closeModals);
   document.getElementById("btnCloseNpc").addEventListener("click", closeModals);
+
+  // Title Continue button
+  const btnContinueSave = document.getElementById("btnContinueSave");
+  if (btnContinueSave) btnContinueSave.addEventListener("click", loadGame);
+  syncContinueButton();
+  applySettings();
+
+  // Pause & Settings Menu event listeners
+  const addClick = (id, fn) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("click", fn);
+  };
+  addClick("btnClosePause", closeModals);
+  addClick("btnPauseResume", closeModals);
+  addClick("btnPauseControls", () => {
+    document.getElementById("pauseMainView").classList.add("hidden");
+    document.getElementById("pauseControlsView").classList.remove("hidden");
+  });
+  addClick("btnControlsBack", () => {
+    document.getElementById("pauseControlsView").classList.add("hidden");
+    document.getElementById("pauseMainView").classList.remove("hidden");
+  });
+  addClick("btnPauseSave", () => saveGame(true));
+  addClick("btnPauseLoad", () => loadGame());
+  addClick("btnBrightMinus", () => { settings.brightness = clamp(settings.brightness - 5, 20, 120); persistSettings(); applySettings(); });
+  addClick("btnBrightPlus", () => { settings.brightness = clamp(settings.brightness + 5, 20, 120); persistSettings(); applySettings(); });
+  addClick("btnMusicMinus", () => { settings.music = clamp(settings.music - 5, 0, 100); persistSettings(); applySettings(); });
+  addClick("btnMusicPlus", () => { settings.music = clamp(settings.music + 5, 0, 100); persistSettings(); applySettings(); });
+  addClick("btnSfxMinus", () => { settings.sfx = clamp(settings.sfx - 5, 0, 100); persistSettings(); applySettings(); AudioSFX.click(); });
+  addClick("btnSfxPlus", () => { settings.sfx = clamp(settings.sfx + 5, 0, 100); persistSettings(); applySettings(); AudioSFX.click(); });
+  addClick("btnToggleShake", () => { settings.shakeFlash = !settings.shakeFlash; persistSettings(); applySettings(); AudioSFX.click(); });
+  addClick("btnPauseMute", () => { settings.muted = !settings.muted; persistSettings(); applySettings(); syncMusicLabel(); });
+  addClick("btnPauseNew", () => { closeModals(); openFactionSelect(); });
+  addClick("btnPauseFullscreen", toggleFullscreen);
   document.getElementById("btnNextStage").addEventListener("click", () => {
     if (stageIdx < faction.stages.length - 1) loadStage(stageIdx + 1);
   });
@@ -1767,8 +2043,19 @@
       }
       return;
     }
+    if (e.shiftKey && k === "f") {
+      e.preventDefault();
+      toggleFullscreen();
+      return;
+    }
     if (k === "escape") {
-      closeModals();
+      if (mode === "paused") {
+        closeModals();
+      } else if (mode === "play" && faction) {
+        openPauseMenu();
+      } else {
+        closeModals();
+      }
       return;
     }
     if (mode !== "play" || !faction) return;
@@ -1781,6 +2068,7 @@
         addFloater(villageState.chest.x, villageState.chest.y - 26, "+50g", "#ffd966", 18);
         toast("Opened Supply Chest! +50g — Visit the Trainer to learn a new ability!");
         updateHUD();
+        saveGame(false);
       } else if (nearElder && villageState) {
         AudioSFX.click();
         toast(`${villageState.elder.name}: "${villageState.elder.quote}"`);

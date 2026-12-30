@@ -46,6 +46,8 @@
       </div>
 
       <div class="split-footer">
+        <button id="btnContinueSave" class="footer-link hidden">▶ Continue Saved Game</button>
+        <span class="footer-dot hidden" id="continueDot">•</span>
         <button id="btnToggleMusic" class="footer-link">🔊 Music On</button>
         <span class="footer-dot">•</span>
         <button id="btnStartStory" class="footer-link">📖 Watch Story Intro</button>
@@ -213,6 +215,88 @@
         </div>
         <p class="trainer-quote" id="npcQuote"></p>
         <div id="npcList" class="trainer-list"></div>
+      </div>
+    </div>
+
+    <!-- PAUSE & SETTINGS MENU (Esc) -->
+    <div id="pauseOverlay" class="overlay">
+      <div class="pause-panel">
+        <div class="pause-header">
+          <div class="pause-brand">
+            <span class="pause-diamond">◆</span>
+            <span>RIFT WARRIORS</span>
+          </div>
+          <button id="btnClosePause" class="pause-close" title="Close (Esc)">✕</button>
+        </div>
+
+        <div id="pauseMainView" class="pause-body">
+          <div class="pause-status-pill" id="pauseStatus">Dawnwatch Haven / Lv 1 / 45g</div>
+
+          <div class="pause-grid">
+            <button id="btnPauseResume" class="pause-btn accent">Resume</button>
+            <button id="btnPauseControls" class="pause-btn">Controls</button>
+          </div>
+
+          <div class="pause-grid">
+            <button id="btnPauseSave" class="pause-btn">Save game</button>
+            <button id="btnPauseLoad" class="pause-btn">Load game</button>
+          </div>
+
+          <div class="pause-sliders">
+            <div class="pause-slider-row">
+              <span class="pause-slider-label">Brightness</span>
+              <button id="btnBrightMinus" class="pause-step-btn">-</button>
+              <div id="brightBars" class="pause-bars mint"></div>
+              <button id="btnBrightPlus" class="pause-step-btn">+</button>
+              <span id="brightVal" class="pause-pct">100%</span>
+            </div>
+            <div class="pause-slider-row">
+              <span class="pause-slider-label">Music</span>
+              <button id="btnMusicMinus" class="pause-step-btn">-</button>
+              <div id="musicBars" class="pause-bars gold"></div>
+              <button id="btnMusicPlus" class="pause-step-btn">+</button>
+              <span id="musicVal" class="pause-pct">50%</span>
+            </div>
+            <div class="pause-slider-row">
+              <span class="pause-slider-label">Sound effects</span>
+              <button id="btnSfxMinus" class="pause-step-btn">-</button>
+              <div id="sfxBars" class="pause-bars gold"></div>
+              <button id="btnSfxPlus" class="pause-step-btn">+</button>
+              <span id="sfxVal" class="pause-pct">70%</span>
+            </div>
+          </div>
+
+          <div class="pause-grid">
+            <button id="btnToggleShake" class="pause-btn">Shake and flash ON</button>
+            <button id="btnPauseMute" class="pause-btn">Mute</button>
+          </div>
+
+          <div class="pause-grid">
+            <button id="btnPauseNew" class="pause-btn">New game</button>
+            <button id="btnPauseFullscreen" class="pause-btn">Full screen</button>
+          </div>
+
+          <div class="pause-save-note" id="pauseSaveNote">Progress autosaves in this browser.</div>
+          <div class="pause-footer-hints">
+            <span>Esc / Resume</span>
+            <span>Shift + F / Full screen</span>
+          </div>
+        </div>
+
+        <div id="pauseControlsView" class="pause-body hidden">
+          <div class="pause-status-pill">Controls Reference</div>
+          <div class="controls-list">
+            <div class="ctrl-row"><kbd>W A S D / Arrows</kbd><span>Move hero</span></div>
+            <div class="ctrl-row"><kbd>Left Click / Space</kbd><span>Basic attack</span></div>
+            <div class="ctrl-row"><kbd>Q E R 1 2 3</kbd><span>Cast abilities</span></div>
+            <div class="ctrl-row"><kbd>H</kbd><span>Drink Healing Potion</span></div>
+            <div class="ctrl-row"><kbd>F</kbd><span>Interact (Trainer, NPCs, Chest)</span></div>
+            <div class="ctrl-row"><kbd>K</kbd><span>Open Spellbook</span></div>
+            <div class="ctrl-row"><kbd>Esc</kbd><span>Pause &amp; Settings menu</span></div>
+            <div class="ctrl-row"><kbd>Shift + F</kbd><span>Toggle Full screen</span></div>
+          </div>
+          <button id="btnControlsBack" class="pause-btn accent" style="width:100%;margin-top:8px;">Back to Pause Menu</button>
+        </div>
       </div>
     </div>
 

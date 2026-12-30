@@ -1121,3 +1121,227 @@ html, body {
   color: var(--gold-bright);
   font-weight: 700;
 }
+
+/* PAUSE & SETTINGS MENU (Esc) */
+.pause-panel {
+  width: min(680px, 94vw);
+  background: #141726;
+  border: 2.5px solid #d4ad55;
+  border-radius: 6px;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.88), inset 0 0 0 1px rgba(255, 232, 168, 0.14);
+  overflow: hidden;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.pause-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  background: #1a1e33;
+  border-bottom: 2px solid #d4ad55;
+}
+
+.pause-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #f3ce78;
+}
+
+.pause-diamond {
+  font-size: 15px;
+  color: #ffe28a;
+}
+
+.pause-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+  border: 2px solid #7f87a6;
+  background: #2b314d;
+  color: #eef1fa;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pause-close:hover {
+  border-color: #f3ce78;
+  background: #384064;
+}
+
+.pause-body {
+  padding: 16px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.pause-status-pill {
+  text-align: center;
+  padding: 9px 14px;
+  border-radius: 4px;
+  background: #38271f;
+  border: 1.5px solid #d4ad55;
+  color: #f6d584;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.pause-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.pause-btn {
+  padding: 11px 14px;
+  border-radius: 4px;
+  border: 1.5px solid #59607f;
+  background: #23273b;
+  color: #eef1f7;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.pause-btn:hover:not(:disabled) {
+  background: #2f3550;
+  border-color: #b7c0e0;
+}
+
+.pause-btn.accent {
+  background: #3d2b22;
+  border-color: #e0b95f;
+  color: #fae094;
+}
+
+.pause-btn.accent:hover:not(:disabled) {
+  background: #4e372a;
+}
+
+.pause-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.pause-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 2px;
+}
+
+.pause-slider-row {
+  display: grid;
+  grid-template-columns: 126px 34px 1fr 34px 48px;
+  align-items: center;
+  gap: 10px;
+}
+
+.pause-slider-label {
+  font-size: 14px;
+  color: #d6dce8;
+  font-weight: 600;
+}
+
+.pause-step-btn {
+  width: 34px;
+  height: 30px;
+  border-radius: 4px;
+  border: 1.5px solid #59607f;
+  background: #23273b;
+  color: #eef1f7;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pause-step-btn:hover {
+  border-color: #d4ad55;
+  background: #2f3550;
+}
+
+.pause-bars {
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  gap: 3px;
+  height: 22px;
+  align-items: stretch;
+  cursor: pointer;
+}
+
+.pause-bar {
+  border-radius: 1px;
+  background: #1f2336;
+  border: 1px solid #2b3047;
+}
+
+.pause-bars.mint .pause-bar.on {
+  background: #6fd3a7;
+  border-color: #8ee5be;
+}
+
+.pause-bars.gold .pause-bar.on {
+  background: #d9b45b;
+  border-color: #f0d07a;
+}
+
+.pause-pct {
+  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
+  color: #e4e9f2;
+  font-variant-numeric: tabular-nums;
+}
+
+.pause-save-note {
+  text-align: center;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #7ee3a2;
+}
+
+.pause-footer-hints {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  font-size: 12.5px;
+  color: #a8b0c4;
+}
+
+.controls-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ctrl-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+  border-radius: 4px;
+  background: #1d2133;
+  border: 1px solid #353b57;
+  font-size: 13px;
+  color: #dce1ec;
+}
+
+.ctrl-row kbd {
+  background: #2d334d;
+  border: 1px solid #59607f;
+  padding: 2px 8px;
+  border-radius: 3px;
+  color: #f6d584;
+  font-size: 12px;
+  font-weight: 700;
+}
