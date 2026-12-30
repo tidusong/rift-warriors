@@ -880,14 +880,6 @@
       trainBtn.classList.add("hidden");
     }
 
-    const nextBtn = document.getElementById("btnNextStage");
-    if (stageCleared && stageIdx < faction.stages.length - 1) {
-      nextBtn.classList.remove("hidden");
-      nextBtn.textContent = sc.isVillage ? "March to Battle ➔" : "Advance ➔";
-    } else {
-      nextBtn.classList.add("hidden");
-    }
-
     // Cooldown overlays
     faction.abilities.forEach((ab) => {
       const cdEl = document.getElementById(`cd-${ab.id}`);
@@ -2670,9 +2662,6 @@
     addClick("btnOpenCommentsHud", () => CommentsBoard.open("general"));
     addClick("btnPauseComments", () => CommentsBoard.open("report"));
   }
-  document.getElementById("btnNextStage").addEventListener("click", () => {
-    if (stageIdx < faction.stages.length - 1) loadStage(stageIdx + 1);
-  });
   document.getElementById("btnRetry").addEventListener("click", () => startCampaign(faction.id));
   document.getElementById("btnSwitchFaction").addEventListener("click", openFactionSelect);
 
