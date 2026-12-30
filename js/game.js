@@ -21,6 +21,7 @@
   const spellbookOverlay = document.getElementById("spellbookOverlay");
   const npcOverlay = document.getElementById("npcOverlay");
   const pauseOverlay = document.getElementById("pauseOverlay");
+  const lobbyOverlay = document.getElementById("lobbyOverlay");
   const endOverlay = document.getElementById("endOverlay");
   const bossBarWrap = document.getElementById("bossBarWrap");
   const interactPrompt = document.getElementById("interactPrompt");
@@ -97,8 +98,42 @@
     music: 50,       // 0..100 (%)
     sfx: 70,         // 0..100 (%)
     shakeFlash: true,
-    muted: false
+    muted: false,
+    difficulty: "rookie", // simple | rookie | difficult
+    playMode: "solo"      // solo | bot | shared
   };
+
+  const DIFF_CONFIG = {
+    simple:    { label: "Simple",    hpMul: 0.7,  dmgMul: 0.7,  rewardMul: 1.0,  desc: "Relaxed adventure — enemies deal 30% less damage and have less HP." },
+    rookie:    { label: "Rookie",    hpMul: 1.0,  dmgMul: 1.0,  rewardMul: 1.0,  desc: "The original campaign balance." },
+    difficult: { label: "Difficult", hpMul: 1.45, dmgMul: 1.45, rewardMul: 1.25, desc: "Tougher foes (+45% HP & DMG) with +25% bonus gold & XP." }
+  };
+
+  let companion = null;
+  function getDiffCfg() { return DIFF_CONFIG[settings.difficulty] || DIFF_CONFIG.rookie; }
+  function createCompanion() {
+    return {
+      x: player.x - 52,
+      y: player.y + 28,
+      r: 18,
+      angle: 0,
+      speed: 225,
+      hp: 150,
+      maxHp: 150,
+      shield: 0,
+      attackCd: 0,
+      weaponTier: 1,
+      armorTier: 1,
+      isMoving: false
+    };
+  }
+  function syncCompanionPresence() {
+    if (settings.playMode === "solo") {
+      companion = null;
+    } else if (!companion) {
+      companion = createCompanion();
+    }
+  }
 
   function loadSettings() {
     try {
@@ -110,6 +145,8 @@
       if (typeof parsed.sfx === "number") settings.sfx = clamp(parsed.sfx, 0, 100);
       if (typeof parsed.shakeFlash === "boolean") settings.shakeFlash = parsed.shakeFlash;
       if (typeof parsed.muted === "boolean") settings.muted = parsed.muted;
+      if (parsed.difficulty && DIFF_CONFIG[parsed.difficulty]) settings.difficulty = parsed.difficulty;
+      if (["solo", "bot", "shared"].includes(parsed.playMode)) settings.playMode = parsed.playMode;
     } catch (_) {}
   }
 
@@ -252,10 +289,27 @@
   }
 
   function syncPauseUI() {
-    const status = document.getElementById("pauseStatus");
-    if (status && faction) {
-      status.textContent = `${faction.shortName} / ${faction.stages[stageIdx].name} / Lv ${player.level}`;
+    const lobbyBtn = document.getElementById("btnOpenLobby");
+    const dCfg = getDiffCfg();
+    const pCount = settings.playMode === "solo" ? 1 : 2;
+    if (lobbyBtn) {
+      const modeLabel = settings.playMode === "bot" ? "Bot Duo" : settings.playMode === "shared" ? "Shared 2P" : "Lobby";
+      lobbyBtn.textContent = `${modeLabel} / ${dCfg.label} / ${pCount} of 2 players`;
     }
+    const pCountEl = document.getElementById("lobbyPlayerCount");
+    if (pCountEl) pCountEl.textContent = `${pCount} / 2 players`;
+    const dDescEl = document.getElementById("lobbyDiffDesc");
+    if (dDescEl) dDescEl.textContent = dCfg.desc;
+    document.querySelectorAll(".lobby-diff-btn").forEach((b) => {
+      if (b.classList) b.classList.toggle("accent", b.dataset.diff === settings.difficulty);
+    });
+    const soloBtn = document.getElementById("btnLobbySolo");
+    const sharedBtn = document.getElementById("btnLobbyShared");
+    const botBtn = document.getElementById("btnLobbyBot");
+    if (soloBtn && soloBtn.classList) soloBtn.classList.toggle("accent", settings.playMode === "solo");
+    if (sharedBtn && sharedBtn.classList) sharedBtn.classList.toggle("accent", settings.playMode === "shared");
+    if (botBtn && botBtn.classList) botBtn.classList.toggle("accent", settings.playMode === "bot");
+
     const loadBtn = document.getElementById("btnPauseLoad");
     if (loadBtn) loadBtn.disabled = !getSavedData();
 
@@ -635,6 +689,8 @@
 
       // Spawn enemies
       if (sc.boss) {
+        const dc = getDiffCfg();
+        const bHp = Math.round(sc.boss.hp * dc.hpMul);
         enemies.push({
           isBoss: true,
           name: sc.boss.name,
@@ -642,10 +698,10 @@
           x: WORLD.width / 2 + 230,
           y: WORLD.height / 2,
           r: 34,
-          hp: sc.boss.hp,
-          maxHp: sc.boss.hp,
+          hp: bHp,
+          maxHp: bHp,
           speed: sc.boss.speed,
-          dmg: sc.boss.dmg,
+          dmg: Math.round(sc.boss.dmg * dc.dmgMul),
           color: sc.boss.color,
           atkCd: 0.9,
           specialCd: 3.8,
@@ -668,12 +724,19 @@
     }
     buildActionBar();
     updateHUD();
+    syncCompanionPresence();
+    if (companion) {
+      companion.x = Math.max(60, player.x - 52);
+      companion.y = clamp(player.y + 28, 60, WORLD.height - 60);
+      companion.hp = companion.maxHp;
+    }
     if (mode === "play") saveGame(false);
   }
 
   function spawnEnemy(x, y, sc, elite) {
+    const dc = getDiffCfg();
     const scale = 1 + stageIdx * 0.38;
-    const hp = Math.round((elite ? 95 : 58) * scale);
+    const hp = Math.round((elite ? 95 : 58) * scale * dc.hpMul);
     enemies.push({
       isBoss: false,
       name: sc.enemyLabel,
@@ -682,7 +745,7 @@
       hp,
       maxHp: hp,
       speed: elite ? 98 : 88 + Math.random() * 18,
-      dmg: Math.round((elite ? 14 : 9) * scale),
+      dmg: Math.round((elite ? 14 : 9) * scale * dc.dmgMul),
       color: sc.enemyColor,
       atkCd: 0.6 + Math.random() * 0.5,
       hitFlash: 0
@@ -920,8 +983,18 @@
     spellbookOverlay.classList.remove("active");
     if (npcOverlay) npcOverlay.classList.remove("active");
     if (pauseOverlay) pauseOverlay.classList.remove("active");
+    if (lobbyOverlay) lobbyOverlay.classList.remove("active");
     activeNpcRole = null;
     if (mode === "paused") mode = "play";
+  }
+
+  function openLobby() {
+    if (!lobbyOverlay) return;
+    AudioSFX.click();
+    if (pauseOverlay) pauseOverlay.classList.remove("active");
+    mode = "paused";
+    syncPauseUI();
+    lobbyOverlay.classList.add("active");
   }
 
   function usePotion() {
@@ -1387,8 +1460,9 @@
       AudioSFX.coin();
       toast("Scout Bounty Complete! +85g Vanguard bonus earned!");
     }
-    const xpGain = e.isBoss ? 140 : 24 + stageIdx * 10;
-    const goldGain = e.isBoss ? 120 : 14 + Math.floor(Math.random() * 10) + stageIdx * 5;
+    const dc = getDiffCfg();
+    const xpGain = Math.round((e.isBoss ? 140 : 24 + stageIdx * 10) * dc.rewardMul);
+    const goldGain = Math.round((e.isBoss ? 120 : 14 + Math.floor(Math.random() * 10) + stageIdx * 5) * dc.rewardMul);
     gainXP(xpGain);
     pickups.push({ x: e.x, y: e.y, gold: goldGain, life: 16 });
     spawnParticles(e.x, e.y, e.color, e.isBoss ? 40 : 16, 220, 0.6);
@@ -1543,10 +1617,10 @@
       });
     } else {
       let mx = 0, my = 0;
-      if (keys["w"] || keys["arrowup"]) my -= 1;
-      if (keys["s"] || keys["arrowdown"]) my += 1;
-      if (keys["a"] || keys["arrowleft"]) mx -= 1;
-      if (keys["d"] || keys["arrowright"]) mx += 1;
+      if (keys["w"] || (settings.playMode !== "shared" && keys["arrowup"])) my -= 1;
+      if (keys["s"] || (settings.playMode !== "shared" && keys["arrowdown"])) my += 1;
+      if (keys["a"] || (settings.playMode !== "shared" && keys["arrowleft"])) mx -= 1;
+      if (keys["d"] || (settings.playMode !== "shared" && keys["arrowright"])) mx += 1;
       if (mx !== 0 || my !== 0) {
         player.isMoving = true;
         const len = Math.hypot(mx, my);
@@ -1560,6 +1634,80 @@
     // Aim
     player.angle = Math.atan2(camY + mouseY - player.y, camX + mouseX - player.x);
     if (mouseDown || keys[" "]) basicAttack();
+
+    // Companion AI Bot or Shared-Keyboard Player 2 update
+    syncCompanionPresence();
+    if (companion) {
+      companion.attackCd = Math.max(0, companion.attackCd - dt);
+      companion.isMoving = false;
+      const compAttack = (ang) => {
+        if (companion.attackCd > 0) return;
+        companion.attackCd = 0.42;
+        companion.angle = ang;
+        const range = 76;
+        const dmg = 14 + (player.level - 1) * 4;
+        effects.push({ type: "arc", x: companion.x, y: companion.y, angle: ang, range, spread: 1.0, color: "#7ee3ff", life: 0.16, maxLife: 0.16 });
+        enemies.slice().forEach((e) => {
+          if (dist(companion.x, companion.y, e.x, e.y) <= range + e.r) {
+            const ea = Math.atan2(e.y - companion.y, e.x - companion.x);
+            if (Math.abs(Math.atan2(Math.sin(ea - ang), Math.cos(ea - ang))) <= 1.05) {
+              damageEnemy(e, dmg, false);
+            }
+          }
+        });
+      };
+
+      if (settings.playMode === "shared") {
+        let pmx = 0, pmy = 0;
+        if (keys["arrowup"]) pmy -= 1;
+        if (keys["arrowdown"]) pmy += 1;
+        if (keys["arrowleft"]) pmx -= 1;
+        if (keys["arrowright"]) pmx += 1;
+        if (pmx !== 0 || pmy !== 0) {
+          companion.isMoving = true;
+          const plen = Math.hypot(pmx, pmy);
+          companion.x = clamp(companion.x + (pmx / plen) * companion.speed * dt, 40, WORLD.width - 40);
+          companion.y = clamp(companion.y + (pmy / plen) * companion.speed * dt, 40, WORLD.height - 40);
+          companion.angle = Math.atan2(pmy, pmx);
+          WorldArt.resolveWorldCollisions(companion, 16, props, WORLD);
+        }
+        if (keys["enter"] || keys["/"]) compAttack(companion.angle);
+      } else if (settings.playMode === "bot") {
+        // Smart AI Bot: fight nearest combat enemy, otherwise follow hero smoothly in village!
+        let target = null, bestD = 360;
+        if (!villageState) {
+          enemies.forEach((e) => {
+            if (e.isDummy) return;
+            const d = dist(companion.x, companion.y, e.x, e.y);
+            if (d < bestD) { bestD = d; target = e; }
+          });
+        }
+        if (target) {
+          const ang = Math.atan2(target.y - companion.y, target.x - companion.x);
+          companion.angle = ang;
+          if (bestD > 62) {
+            companion.isMoving = true;
+            companion.x = clamp(companion.x + Math.cos(ang) * companion.speed * dt, 40, WORLD.width - 40);
+            companion.y = clamp(companion.y + Math.sin(ang) * companion.speed * dt, 40, WORLD.height - 40);
+            WorldArt.resolveWorldCollisions(companion, 16, props, WORLD);
+          } else {
+            compAttack(ang);
+          }
+        } else {
+          const fx = player.x - 58;
+          const fy = player.y + 30;
+          const df = dist(companion.x, companion.y, fx, fy);
+          if (df > 24) {
+            const fa = Math.atan2(fy - companion.y, fx - companion.x);
+            companion.angle = fa;
+            companion.isMoving = true;
+            companion.x = clamp(companion.x + Math.cos(fa) * companion.speed * dt, 40, WORLD.width - 40);
+            companion.y = clamp(companion.y + Math.sin(fa) * companion.speed * dt, 40, WORLD.height - 40);
+            WorldArt.resolveWorldCollisions(companion, 16, props, WORLD);
+          }
+        }
+      }
+    }
 
     // Camera smooth follow
     const targetCamX = clamp(player.x - vw / 2, 0, Math.max(0, WORLD.width - vw));
@@ -1907,6 +2055,24 @@
       draw: () => CartoonSprites.drawHero(ctx, player, faction, time, !!player.isMoving)
     });
 
+    if (companion) {
+      drawables.push({
+        sortY: companion.y + 19,
+        draw: () => {
+          CartoonSprites.drawHero(ctx, companion, faction, time + 0.6, !!companion.isMoving);
+          const tag = settings.playMode === "bot" ? "BOT" : "P2";
+          ctx.save();
+          ctx.font = "bold 10px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "rgba(12, 16, 26, 0.78)";
+          ctx.fillRect(companion.x - 16, companion.y - 52, 32, 14);
+          ctx.fillStyle = settings.playMode === "bot" ? "#7ee3a2" : "#7be8ff";
+          ctx.fillText(tag, companion.x, companion.y - 41);
+          ctx.restore();
+        }
+      });
+    }
+
     drawables.sort((a, b) => a.sortY - b.sortY);
     for (let i = 0; i < drawables.length; i++) {
       drawables[i].draw();
@@ -2215,6 +2381,55 @@
   addClick("btnPauseNew", () => { closeModals(); openFactionSelect(); });
   addClick("btnPauseFullscreen", toggleFullscreen);
 
+  // Adventure Lobby event listeners
+  addClick("btnOpenLobby", openLobby);
+  addClick("btnCloseLobby", () => {
+    if (lobbyOverlay) lobbyOverlay.classList.remove("active");
+    openPauseMenu();
+  });
+  document.querySelectorAll(".lobby-diff-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      settings.difficulty = btn.dataset.diff;
+      persistSettings();
+      syncPauseUI();
+      AudioSFX.click();
+      toast(`Difficulty set to ${getDiffCfg().label}.`);
+    });
+  });
+  addClick("btnLobbySolo", () => {
+    settings.playMode = "solo";
+    persistSettings();
+    syncCompanionPresence();
+    syncPauseUI();
+    AudioSFX.click();
+    toast("Mode: Play solo (1 / 2 players).");
+  });
+  addClick("btnLobbyShared", () => {
+    settings.playMode = "shared";
+    persistSettings();
+    syncCompanionPresence();
+    syncPauseUI();
+    AudioSFX.train();
+    toast("Mode: Shared keyboard (2 / 2)! P2 uses Arrow keys + Enter.");
+  });
+  addClick("btnLobbyBot", () => {
+    settings.playMode = "bot";
+    persistSettings();
+    syncCompanionPresence();
+    syncPauseUI();
+    AudioSFX.train();
+    toast("Mode: AI Bot Ally joined your party (2 / 2)!");
+  });
+  const soonMsg = () => {
+    AudioSFX.click();
+    const note = document.getElementById("lobbyNote");
+    if (note) note.textContent = "Online PeerJS co-op is coming soon! Try Play with AI Bot or Shared keyboard right now.";
+    toast("Online PeerJS rooms coming soon — try AI Bot or Shared Keyboard!");
+  };
+  addClick("btnLobbyHost", soonMsg);
+  addClick("btnLobbyJoin", soonMsg);
+  addClick("btnLobbyQueue", soonMsg);
+
   // 3-Page Comment Section wiring (General Chat / Suggestions / Report)
   let preCommentsMode = "title";
   if (typeof CommentsBoard !== "undefined") {
@@ -2285,6 +2500,9 @@
     if (k === "escape") {
       if (typeof CommentsBoard !== "undefined" && CommentsBoard.isOpen()) {
         CommentsBoard.close();
+      } else if (lobbyOverlay && lobbyOverlay.classList && lobbyOverlay.classList.contains("active")) {
+        lobbyOverlay.classList.remove("active");
+        openPauseMenu();
       } else if (mode === "paused") {
         closeModals();
       } else if (mode === "play" && faction) {

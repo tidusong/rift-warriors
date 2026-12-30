@@ -1575,3 +1575,83 @@ html, body {
   font-weight: 700;
   letter-spacing: 0.3px;
 }
+
+/* ADVENTURE LOBBY MODAL */
+.pause-status-pill.clickable {
+  width: 100%;
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+
+.pause-status-pill.clickable:hover {
+  background: #4a3326;
+  transform: translateY(-1px);
+}
+
+.lobby-panel {
+  width: min(690px, 95vw);
+}
+
+.lobby-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 2px;
+}
+
+.lobby-label {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f3ce78;
+}
+
+.lobby-player-count {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #7ee3a2;
+}
+
+.lobby-diff-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.lobby-diff-desc {
+  text-align: center;
+  font-size: 13.5px;
+  color: #d6dce8;
+  padding: 2px 0;
+}
+
+.lobby-divider {
+  border: none;
+  border-top: 1.5px solid rgba(212, 173, 85, 0.45);
+  margin: 4px 0;
+}
+
+.lobby-bot-btn {
+  width: 100%;
+  border-color: #6fd3a7;
+  color: #a8f5cf;
+}
+
+.lobby-bot-btn.accent {
+  background: #1f3b33;
+  border-color: #6fd3a7;
+  color: #b8fce0;
+}
+
+.lobby-note {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #cdd4e3;
+  padding-top: 4px;
+}
+
+.lobby-footnote {
+  text-align: center;
+  font-size: 12px;
+  color: #939bb2;
+  padding-top: 2px;
+}

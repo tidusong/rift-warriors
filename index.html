@@ -234,7 +234,7 @@
         </div>
 
         <div id="pauseMainView" class="pause-body">
-          <div class="pause-status-pill" id="pauseStatus">Dawnwatch Haven / Lv 1 / 45g</div>
+          <button id="btnOpenLobby" class="pause-status-pill clickable" title="Open Adventure lobby">Lobby / Rookie / 1 of 2 players</button>
 
           <div class="pause-grid">
             <button id="btnPauseResume" class="pause-btn accent">Resume</button>
@@ -301,6 +301,53 @@
             <div class="ctrl-row"><kbd>Shift + F</kbd><span>Toggle Full screen</span></div>
           </div>
           <button id="btnControlsBack" class="pause-btn accent" style="width:100%;margin-top:8px;">Back to Pause Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADVENTURE LOBBY MODAL (opened from Pause menu status bar) -->
+    <div id="lobbyOverlay" class="overlay">
+      <div class="pause-panel lobby-panel">
+        <div class="pause-header">
+          <div class="pause-brand">
+            <span class="pause-diamond">◆</span>
+            <span>Adventure lobby</span>
+          </div>
+          <button id="btnCloseLobby" class="pause-close" title="Back to Pause menu">✕</button>
+        </div>
+
+        <div class="pause-body">
+          <div class="lobby-top-row">
+            <span class="lobby-label">Difficulty</span>
+            <span id="lobbyPlayerCount" class="lobby-player-count">1 / 2 players</span>
+          </div>
+
+          <div class="lobby-diff-grid">
+            <button class="pause-btn lobby-diff-btn" data-diff="simple">Simple</button>
+            <button class="pause-btn lobby-diff-btn accent" data-diff="rookie">Rookie</button>
+            <button class="pause-btn lobby-diff-btn" data-diff="difficult">Difficult</button>
+          </div>
+          <div id="lobbyDiffDesc" class="lobby-diff-desc">The original campaign balance.</div>
+
+          <hr class="lobby-divider" />
+
+          <div class="pause-grid">
+            <button id="btnLobbyHost" class="pause-btn">Host online</button>
+            <button id="btnLobbyJoin" class="pause-btn">Join by code</button>
+          </div>
+          <div class="pause-grid">
+            <button id="btnLobbyShared" class="pause-btn">Shared keyboard</button>
+            <button id="btnLobbySolo" class="pause-btn accent">Play solo</button>
+          </div>
+          <button id="btnLobbyBot" class="pause-btn lobby-bot-btn">Play with AI Bot (2P)</button>
+          <button id="btnLobbyQueue" class="pause-btn" style="width:100%;">Join public duo queue</button>
+
+          <div id="lobbyNote" class="lobby-note">
+            Choose Solo, Shared keyboard (P2 uses Arrow keys + Enter), or team up with a smart AI Bot companion!
+          </div>
+          <div class="lobby-footnote">
+            Online PeerJS rooms coming soon. Local Solo, Bot &amp; Shared keyboard work right away.
+          </div>
         </div>
       </div>
     </div>
