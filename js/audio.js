@@ -37,7 +37,73 @@ const AudioSFX = (() => {
   let musicMaster = null;
   let musicPlaying = false;
   let musicMuted = false;
+  let musicDucked = false;
+  let voiceMuted = false;
+  let activeUtterance = null;
   let stepIdx = 0;
+
+  function createNoiseBuffer(c, dur = 1.0) {
+    const len = Math.max(1, Math.floor(c.sampleRate * dur));
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  function playNoiseBurst(dur, vol, filterType = "bandpass", freq = 800, endFreq = null, delay = 0) {
+    const c = ensure();
+    if (!c) return;
+    const t = c.currentTime + delay;
+    const src = c.createBufferSource();
+    src.buffer = createNoiseBuffer(c, dur + 0.05);
+    const flt = c.createBiquadFilter();
+    flt.type = filterType;
+    flt.frequency.setValueAtTime(freq, t);
+    if (endFreq !== null) {
+      flt.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t + dur);
+    }
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(vol, t + Math.min(0.05, dur * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    src.connect(flt);
+    flt.connect(gain);
+    gain.connect(c.destination);
+    src.start(t);
+    src.stop(t + dur + 0.04);
+  }
+
+  function updateMusicGain() {
+    if (!musicMaster || !ctx) return;
+    const targetVol = musicDucked ? 0.14 : 0.42;
+    try {
+      musicMaster.gain.cancelScheduledValues(ctx.currentTime);
+      musicMaster.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.22);
+    } catch (_) {}
+  }
+
+  function pickNarratorVoice() {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    const preferred = [
+      "Google UK English Male",
+      "Microsoft George",
+      "Microsoft Ryan",
+      "Microsoft Guy",
+      "Microsoft David",
+      "Daniel",
+      "Arthur",
+      "Oliver"
+    ];
+    for (const name of preferred) {
+      const hit = voices.find((v) => v.name && v.name.includes(name));
+      if (hit) return hit;
+    }
+    return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en-gb"))
+      || voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en"))
+      || null;
+  }
 
   // Epic D-minor fantasy progression (Sunforged vs Ashbound theme)
   const CHORDS = [
@@ -135,7 +201,7 @@ const AudioSFX = (() => {
       if (musicPlaying) return true;
       musicMaster = c.createGain();
       musicMaster.gain.setValueAtTime(0.001, c.currentTime);
-      musicMaster.gain.linearRampToValueAtTime(0.42, c.currentTime + 1.2);
+      musicMaster.gain.linearRampToValueAtTime(musicDucked ? 0.14 : 0.42, c.currentTime + 1.2);
       musicMaster.connect(c.destination);
       musicPlaying = true;
       stepIdx = 0;
@@ -213,6 +279,115 @@ const AudioSFX = (() => {
     },
     click() {
       tone(620, 0.04, "sine", 0.04, 480);
+    },
+    // Cinematic Story Cutscene Sound Design
+    storyPeace(isSun) {
+      const notes = isSun ? [293.66, 440, 587.33, 880] : [220, 329.63, 440, 659.25];
+      notes.forEach((f, i) => tone(f, 1.4, "triangle", 0.045, f, i * 0.22));
+      // Distant town bell chime
+      tone(isSun ? 587.33 : 440, 2.2, "sine", 0.055, isSun ? 584 : 437, 0.9);
+      tone(isSun ? 1174.66 : 880, 1.4, "sine", 0.02, null, 0.9);
+    },
+    storyRift() {
+      // Sub thunder rumble + electric dimensional tear + war horn
+      tone(82, 1.6, "sawtooth", 0.10, 32, 0.0);
+      playNoiseBurst(1.1, 0.12, "bandpass", 1400, 260, 0.05);
+      playNoiseBurst(0.35, 0.09, "highpass", 1800, 600, 0.18);
+      tone(130, 1.2, "sawtooth", 0.075, 118, 0.22);
+      tone(196, 1.1, "triangle", 0.055, 185, 0.28);
+    },
+    storyFire() {
+      // Crackling fire burst + distant alarm war drums
+      playNoiseBurst(1.8, 0.065, "bandpass", 950, 520, 0.0);
+      for (let i = 0; i < 6; i++) {
+        playNoiseBurst(0.08, 0.05, "highpass", 2200, 1200, 0.15 + i * 0.38);
+      }
+      tone(110, 0.45, "sine", 0.11, 38, 0.35);
+      tone(102, 0.45, "sine", 0.09, 36, 1.15);
+    },
+    storyClash() {
+      // Heavy metallic sword/axe clash + bass shockwave + sparks
+      tone(118, 0.85, "sine", 0.16, 30, 0.22);
+      playNoiseBurst(0.55, 0.14, "lowpass", 1200, 180, 0.22);
+      tone(980, 0.65, "triangle", 0.08, 620, 0.22);
+      tone(1520, 0.45, "sine", 0.06, 980, 0.24);
+      tone(2180, 0.3, "square", 0.028, 1340, 0.23);
+    },
+    storyOath(isSun) {
+      // Heroic rising brass-like chord + hopeful dawn bell
+      const chord = isSun ? [146.83, 220, 293.66, 369.99, 440] : [130.81, 196, 261.63, 329.63, 392];
+      chord.forEach((f, i) => {
+        tone(f, 2.2, i < 2 ? "sawtooth" : "triangle", i < 2 ? 0.032 : 0.042, f * 1.005, i * 0.12);
+      });
+      tone(isSun ? 880 : 784, 1.8, "sine", 0.045, null, 0.7);
+    },
+    // Browser Speech Synthesis Narrator (zero external files!)
+    speakStory(text, onDone) {
+      this.stopSpeech();
+      if (voiceMuted || typeof window === "undefined" || !("speechSynthesis" in window)) {
+        musicDucked = false;
+        updateMusicGain();
+        if (onDone) onDone();
+        return;
+      }
+      try {
+        const utt = new SpeechSynthesisUtterance(text);
+        const v = pickNarratorVoice();
+        if (v) utt.voice = v;
+        utt.lang = "en-US";
+        utt.rate = 0.91;
+        utt.pitch = 0.9;
+        utt.volume = 1.0;
+
+        activeUtterance = utt;
+        musicDucked = true;
+        updateMusicGain();
+
+        let finished = false;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          if (activeUtterance === utt) {
+            activeUtterance = null;
+            musicDucked = false;
+            updateMusicGain();
+          }
+          if (onDone) onDone();
+        };
+        utt.onend = finish;
+        utt.onerror = finish;
+        window.speechSynthesis.speak(utt);
+      } catch (_) {
+        musicDucked = false;
+        updateMusicGain();
+        if (onDone) onDone();
+      }
+    },
+    stopSpeech() {
+      activeUtterance = null;
+      musicDucked = false;
+      updateMusicGain();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      }
+    },
+    pauseSpeech() {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try { window.speechSynthesis.pause(); } catch (_) {}
+      }
+    },
+    resumeSpeech() {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try { window.speechSynthesis.resume(); } catch (_) {}
+      }
+    },
+    toggleVoice() {
+      voiceMuted = !voiceMuted;
+      if (voiceMuted) this.stopSpeech();
+      return !voiceMuted;
+    },
+    isVoiceOn() {
+      return !voiceMuted;
     },
   };
 })();

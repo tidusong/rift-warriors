@@ -290,6 +290,7 @@ html, body {
 }
 
 .cutscene-pill.left { left: 18px; }
+.cutscene-pill.center { left: 140px; }
 .cutscene-pill.right { right: 18px; }
 
 .cutscene-pill kbd {

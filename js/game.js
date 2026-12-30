@@ -1704,6 +1704,13 @@
     const p = Cutscene.togglePause();
     btnCutscenePause.innerHTML = p ? `Resume <kbd>Space</kbd>` : `Pause <kbd>Space</kbd>`;
   }
+  const btnCutsceneVoice = document.getElementById("btnCutsceneVoice");
+  if (btnCutsceneVoice) {
+    btnCutsceneVoice.addEventListener("click", () => {
+      const on = AudioSFX.toggleVoice();
+      btnCutsceneVoice.textContent = on ? "🔊 Voice On" : "🔇 Voice Off";
+    });
+  }
   btnCutscenePause.addEventListener("click", toggleCutscenePause);
   document.getElementById("btnStorySkip").addEventListener("click", () => {
     Cutscene.stop(true);

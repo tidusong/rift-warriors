@@ -10,8 +10,9 @@ const Cutscene = (() => {
   }
 
   const PANEL_DUR = 4.5;
+  const PANEL_MAX_DUR = 9.5; // safety ceiling if browser speechSynthesis never fires onend
   const PANEL_COUNT = 5;
-  const TOTAL_DUR = PANEL_DUR * PANEL_COUNT; // 22.5 seconds
+  const TOTAL_DUR = PANEL_DUR * PANEL_COUNT;
   const FADE_DUR = 0.65;
 
   const SCRIPTS = {
@@ -101,38 +102,45 @@ const Cutscene = (() => {
 
   let active = false;
   let paused = false;
-  let t = 0;
+  let panelIdx = 0;
+  let panelTime = 0;
+  let speechDone = false;
   let chosenFaction = "sunforged";
   let onComplete = null;
-  let sfxRiftPlayed = false;
-  let sfxClashPlayed = false;
 
-  const embers = [];
-  for (let i = 0; i < 48; i++) {
-    embers.push({
-      x: Math.random(),
-      y: Math.random(),
-      r: 1.4 + Math.random() * 2.8,
-      vx: (Math.random() - 0.5) * 0.035,
-      vy: -0.05 - Math.random() * 0.11,
-      a: 0.35 + Math.random() * 0.55,
-      ph: Math.random() * Math.PI * 2
+  function triggerPanelAudio(idx) {
+    if (typeof AudioSFX === "undefined") return;
+    const sc = SCRIPTS[chosenFaction];
+    const panel = sc.panels[idx];
+    const isSun = chosenFaction === "sunforged";
+    speechDone = false;
+
+    if (panel.fx === "motes") AudioSFX.storyPeace(isSun);
+    else if (panel.fx === "rift") AudioSFX.storyRift();
+    else if (panel.fx === "fire") AudioSFX.storyFire();
+    else if (panel.fx === "clash") AudioSFX.storyClash();
+    else if (panel.fx === "dawn") AudioSFX.storyOath(isSun);
+
+    const tokenIdx = idx;
+    AudioSFX.speakStory(panel.text, () => {
+      if (active && panelIdx === tokenIdx) speechDone = true;
     });
   }
 
   function start(factionId, callback) {
     chosenFaction = SCRIPTS[factionId] ? factionId : "sunforged";
     onComplete = callback;
-    t = 0;
+    panelIdx = 0;
+    panelTime = 0;
     paused = false;
     active = true;
-    sfxRiftPlayed = false;
-    sfxClashPlayed = false;
     if (typeof AudioSFX !== "undefined") AudioSFX.startTitleMusic();
+    triggerPanelAudio(0);
   }
 
   function stop(skipCallback = false) {
     active = false;
+    if (typeof AudioSFX !== "undefined") AudioSFX.stopSpeech();
     const cb = onComplete;
     onComplete = null;
     if (!skipCallback && cb) cb();
@@ -140,31 +148,29 @@ const Cutscene = (() => {
 
   function togglePause() {
     paused = !paused;
+    if (typeof AudioSFX !== "undefined") {
+      if (paused) AudioSFX.pauseSpeech();
+      else AudioSFX.resumeSpeech();
+    }
     return paused;
   }
 
   function nextPanel() {
     if (!active) return;
-    const cur = Math.floor(t / PANEL_DUR);
-    if (cur >= PANEL_COUNT - 1) {
+    if (panelIdx >= PANEL_COUNT - 1) {
       stop(false);
     } else {
-      t = (cur + 1) * PANEL_DUR;
-      if (cur + 1 === 1 && !sfxRiftPlayed && typeof AudioSFX !== "undefined") {
-        sfxRiftPlayed = true;
-        AudioSFX.horn();
-      }
-      if (cur + 1 === 3 && !sfxClashPlayed && typeof AudioSFX !== "undefined") {
-        sfxClashPlayed = true;
-        AudioSFX.crit();
-      }
+      panelIdx++;
+      panelTime = 0;
+      triggerPanelAudio(panelIdx);
     }
   }
 
   function prevPanel() {
     if (!active) return;
-    const cur = Math.floor(t / PANEL_DUR);
-    t = Math.max(0, (cur - 1) * PANEL_DUR);
+    panelIdx = Math.max(0, panelIdx - 1);
+    panelTime = 0;
+    triggerPanelAudio(panelIdx);
   }
 
   function isActive() { return active; }
@@ -172,21 +178,11 @@ const Cutscene = (() => {
 
   function update(dt) {
     if (!active || paused) return;
-    t += dt;
-
-    if (t >= PANEL_DUR * 1 + 0.15 && !sfxRiftPlayed) {
-      sfxRiftPlayed = true;
-      if (typeof AudioSFX !== "undefined") AudioSFX.horn();
-    }
-    if (t >= PANEL_DUR * 3 + 0.35 && !sfxClashPlayed) {
-      sfxClashPlayed = true;
-      if (typeof AudioSFX !== "undefined") {
-        AudioSFX.crit();
-        AudioSFX.castAsh();
-      }
-    }
-    if (t >= TOTAL_DUR) {
-      stop(false);
+    panelTime += dt;
+    // Smart-sync pacing: wait at least PANEL_DUR AND let narrator finish cleanly (up to PANEL_MAX_DUR)
+    const readyToAdvance = (panelTime >= PANEL_DUR && speechDone) || panelTime >= PANEL_MAX_DUR;
+    if (readyToAdvance) {
+      nextPanel();
     }
   }
 
@@ -221,12 +217,13 @@ const Cutscene = (() => {
   }
 
   function drawAtmosphere(ctx, fx, localT, w, h, isSun) {
+    const tClock = panelIdx * PANEL_DUR + localT;
     if (fx === "motes" || fx === "dawn") {
       const col = isSun ? "rgba(255, 232, 150," : "rgba(255, 168, 108,";
       for (let i = 0; i < 28; i++) {
-        const x = (((Math.sin(i * 4.3) * 0.5 + 0.5) + t * 0.015) % 1) * w;
-        const y = (((Math.cos(i * 2.9) * 0.5 + 0.5) - t * 0.012 + 10) % 1) * h;
-        const a = 0.25 + Math.sin(t * 2.8 + i) * 0.2;
+        const x = (((Math.sin(i * 4.3) * 0.5 + 0.5) + tClock * 0.015) % 1) * w;
+        const y = (((Math.cos(i * 2.9) * 0.5 + 0.5) - tClock * 0.012 + 10) % 1) * h;
+        const a = 0.25 + Math.sin(tClock * 2.8 + i) * 0.2;
         ctx.fillStyle = `${col}${a})`;
         ctx.beginPath();
         ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
@@ -234,9 +231,9 @@ const Cutscene = (() => {
       }
     } else if (fx === "fire") {
       for (const e of embers) {
-        const x = ((e.x + t * e.vx + 10) % 1) * w;
-        const y = ((e.y + t * e.vy + 10) % 1) * h;
-        ctx.fillStyle = `rgba(255, 168, 64, ${e.a * (0.7 + Math.sin(t * 8 + e.ph) * 0.3)})`;
+        const x = ((e.x + tClock * e.vx + 10) % 1) * w;
+        const y = ((e.y + tClock * e.vy + 10) % 1) * h;
+        ctx.fillStyle = `rgba(255, 168, 64, ${e.a * (0.7 + Math.sin(tClock * 8 + e.ph) * 0.3)})`;
         ctx.beginPath();
         ctx.arc(x, y, e.r, 0, Math.PI * 2);
         ctx.fill();
@@ -249,14 +246,14 @@ const Cutscene = (() => {
       }
     } else if (fx === "clash") {
       // Impact burst flash & rising sparks
-      if (localT > 0.28 && localT < 0.55) {
-        const sp = 1 - (localT - 0.28) / 0.27;
+      if (localT > 0.22 && localT < 0.52) {
+        const sp = 1 - (localT - 0.22) / 0.30;
         ctx.fillStyle = `rgba(255, 240, 195, ${sp * 0.45})`;
         ctx.fillRect(0, 0, w, h);
       }
       for (const e of embers) {
-        const x = ((e.x + t * e.vx * 1.4 + 10) % 1) * w;
-        const y = ((e.y + t * e.vy * 1.2 + 10) % 1) * h;
+        const x = ((e.x + tClock * e.vx * 1.4 + 10) % 1) * w;
+        const y = ((e.y + tClock * e.vy * 1.2 + 10) % 1) * h;
         ctx.fillStyle = `rgba(255, 210, 95, ${e.a * 0.85})`;
         ctx.beginPath();
         ctx.arc(x, y, e.r * 0.9, 0, Math.PI * 2);
@@ -265,12 +262,25 @@ const Cutscene = (() => {
     }
   }
 
+  const embers = [];
+  for (let i = 0; i < 48; i++) {
+    embers.push({
+      x: Math.random(),
+      y: Math.random(),
+      r: 1.4 + Math.random() * 2.8,
+      vx: (Math.random() - 0.5) * 0.035,
+      vy: -0.05 - Math.random() * 0.11,
+      a: 0.35 + Math.random() * 0.55,
+      ph: Math.random() * Math.PI * 2
+    });
+  }
+
   function render(ctx, w, h) {
     if (!active) return;
     const sc = SCRIPTS[chosenFaction];
     const isSun = chosenFaction === "sunforged";
-    const curIdx = Math.min(PANEL_COUNT - 1, Math.floor(t / PANEL_DUR));
-    const localT = t - curIdx * PANEL_DUR;
+    const curIdx = panelIdx;
+    const localT = panelTime;
     const curPanel = sc.panels[curIdx];
 
     const topBar = Math.max(46, Math.round(h * 0.075));
@@ -316,9 +326,9 @@ const Cutscene = (() => {
     ctx.fillRect(0, 0, w, viewH);
 
     // Smooth fade to black at the very end into the starter village
-    if (curIdx === PANEL_COUNT - 1 && localT > PANEL_DUR - 0.9) {
-      const fade = (localT - (PANEL_DUR - 0.9)) / 0.9;
-      ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(1, fade)})`;
+    if (curIdx === PANEL_COUNT - 1 && speechDone && localT > PANEL_DUR - 0.9) {
+      const fade = Math.min(1, (localT - (PANEL_DUR - 0.9)) / 0.9);
+      ctx.fillStyle = `rgba(0, 0, 0, ${fade})`;
       ctx.fillRect(0, 0, w, viewH);
     }
 
@@ -354,7 +364,7 @@ const Cutscene = (() => {
     ctx.restore();
 
     // Bottom progress bar
-    const pct = Math.min(1, t / TOTAL_DUR);
+    const pct = Math.min(1, (panelIdx + Math.min(1, panelTime / PANEL_DUR)) / PANEL_COUNT);
     ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
     ctx.fillRect(0, h - 5, w, 5);
     ctx.fillStyle = sc.accent;
