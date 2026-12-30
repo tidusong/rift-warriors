@@ -1751,6 +1751,10 @@
       if (k === " ") {
         e.preventDefault();
         toggleCutscenePause();
+      } else if (k === "arrowright" || k === "d") {
+        Cutscene.nextPanel();
+      } else if (k === "arrowleft" || k === "a") {
+        Cutscene.prevPanel();
       } else if (k === "escape") {
         document.getElementById("btnStorySkip").click();
       }
@@ -1799,6 +1803,10 @@
   });
   canvas.addEventListener("mousedown", () => {
     AudioSFX.unlock();
+    if (mode === "story") {
+      Cutscene.nextPanel();
+      return;
+    }
     mouseDown = true;
   });
   window.addEventListener("mouseup", () => { mouseDown = false; });
