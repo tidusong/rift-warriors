@@ -1,6 +1,6 @@
 # ⚔️ Rift Warriors
 
-**Play Live:** [https://rift-warriors.kevinandmaggie928.workers.dev](https://rift-warriors.kevinandmaggie928.workers.dev)
+**Play Live:** [https://rift-warriors.pages.dev](https://rift-warriors.pages.dev)
 
 **Rift Warriors** is a browser-based fantasy action RPG set across two warring empires divided by a dimensional rift. When both King Aurelian of Dawnspire and King Vaelgor of Emberfall fall on the same fateful night, you must choose which civilization's vengeance to carry.
 

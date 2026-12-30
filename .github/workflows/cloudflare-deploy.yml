@@ -1,8 +1,8 @@
-name: Cloudflare CI/CD
+name: Cloudflare Pages CI/CD
 
 # Modeled on tidusong/snake-game's .github/workflows/cloudflare-pages.yml.
-# Deploys the Rift Warriors static site to Cloudflare Workers Static Assets
-# (configured in wrangler.jsonc) using repo-level secrets:
+# Deploys Rift Warriors to Cloudflare Pages (https://rift-warriors.pages.dev)
+# using repo-level secrets:
 #   - CLOUDFLARE_ACCOUNT_ID
 #   - CLOUDFLARE_API_TOKEN
 
@@ -40,20 +40,33 @@ jobs:
 
   deploy:
     needs: validate
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    name: Deploy to Cloudflare (prod)
+    name: Deploy to Cloudflare Pages
     environment:
       name: prod
       url: ${{ steps.deploy.outputs.deployment-url }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Deploy Rift Warriors to Cloudflare
+      - name: Prepare site content
+        run: |
+          mkdir -p dist
+          cp index.html styles.css dist/
+          cp -r js assets dist/
+
+      - name: Determine deployment branch
+        id: branch
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "name=pr-${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=main" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy to Cloudflare Pages
         id: deploy
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4"
-          command: deploy
+          command: pages deploy dist --project-name=rift-warriors --branch=${{ steps.branch.outputs.name }}
