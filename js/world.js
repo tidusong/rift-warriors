@@ -641,7 +641,7 @@ const WorldArt = (() => {
     ctx.textBaseline = "middle";
     ctx.fillText("📖", trainer.x, trainer.y);
 
-    // Floating WoW-style trainable icon above head
+    // Floating trainable ability icon above head
     const bob = Math.sin(time * 4) * 4;
     if (canTrainNew) {
       ctx.font = "bold 24px Georgia, serif";

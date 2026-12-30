@@ -1,4 +1,4 @@
-// Story slides, civilizations, WoW-style trainable abilities, and campaign stages
+// Rift Warriors — Story slides, civilizations, trainable abilities, and campaign stages
 
 const STORY_SLIDES = [
   {

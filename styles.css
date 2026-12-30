@@ -88,18 +88,19 @@ html, body {
 
 .split-title {
   font-family: "Segoe UI", system-ui, sans-serif;
-  font-size: clamp(32px, 4.6vw, 56px);
+  font-size: clamp(34px, 5vw, 62px);
   font-weight: 900;
-  letter-spacing: 4px;
+  letter-spacing: 5px;
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 16px;
-  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.85);
+  gap: 18px;
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.9);
 }
 
 .title-sun {
   color: #f3ce78;
+  text-shadow: 0 0 22px rgba(243, 206, 120, 0.35), 0 4px 20px rgba(0, 0, 0, 0.9);
 }
 
 .title-sep {
@@ -110,11 +111,12 @@ html, body {
 
 .title-ash {
   color: #f28a62;
+  text-shadow: 0 0 22px rgba(242, 138, 98, 0.35), 0 4px 20px rgba(0, 0, 0, 0.9);
 }
 
 .split-pill {
   display: inline-block;
-  margin-top: 6px;
+  margin-top: 8px;
   padding: 6px 22px;
   border-radius: 99px;
   background: rgba(12, 16, 26, 0.88);
@@ -124,6 +126,19 @@ html, body {
   font-weight: 700;
   letter-spacing: 2px;
   color: #e9e4d8;
+}
+
+.pill-sun {
+  color: #f4d075;
+}
+
+.pill-ash {
+  color: #ff8c60;
+}
+
+.pill-dot {
+  margin: 0 8px;
+  opacity: 0.55;
 }
 
 .split-zones {

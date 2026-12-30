@@ -1,4 +1,4 @@
-// Shattered Crowns — Core game engine, prologue, campaign, combat, and WoW-style Trainer
+// Rift Warriors — Core game engine, prologue, campaign, combat, and Ability Trainer
 
 (() => {
   const canvas = document.getElementById("gameCanvas");
@@ -445,7 +445,7 @@
     });
   }
 
-  // TRAINER MODAL (WoW Style)
+  // ABILITY TRAINER MODAL
   function openTrainer() {
     if (!faction) return;
     AudioSFX.click();

@@ -1,4 +1,4 @@
-// Synthesized Web Audio sound effects (zero external assets needed)
+// Rift Warriors — Synthesized Web Audio sound effects & soundtrack (zero external audio files needed)
 const AudioSFX = (() => {
   let ctx = null;
   let enabled = true;
