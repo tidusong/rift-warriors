@@ -1,0 +1,1469 @@
+// Shattered Crowns — Core game engine, prologue, campaign, combat, and WoW-style Trainer
+
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  // UI refs
+  const titleScreen = document.getElementById("titleScreen");
+  const storyOverlay = document.getElementById("storyOverlay");
+  const storyCanvas = document.getElementById("storyCanvas");
+  const storyChapter = document.getElementById("storyChapter");
+  const storyTitle = document.getElementById("storyTitle");
+  const storyText = document.getElementById("storyText");
+  const storyDots = document.getElementById("storyDots");
+  const prologueBanner = document.getElementById("prologueBanner");
+  const prologueTitle = document.getElementById("prologueTitle");
+  const prologueSub = document.getElementById("prologueSub");
+  const factionOverlay = document.getElementById("factionOverlay");
+  const hud = document.getElementById("hud");
+  const trainerOverlay = document.getElementById("trainerOverlay");
+  const spellbookOverlay = document.getElementById("spellbookOverlay");
+  const endOverlay = document.getElementById("endOverlay");
+  const bossBarWrap = document.getElementById("bossBarWrap");
+  const interactPrompt = document.getElementById("interactPrompt");
+  const toastArea = document.getElementById("toastArea");
+
+  const WORLD = { width: 1700, height: 980 };
+  let vw = window.innerWidth;
+  let vh = window.innerHeight;
+
+  function resize() {
+    vw = window.innerWidth;
+    vh = window.innerHeight;
+    canvas.width = vw;
+    canvas.height = vh;
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // State
+  let mode = "title"; // title | story | prologue | faction | play | paused | end
+  let storyIdx = 0;
+  let faction = null;
+  let stageIdx = 0;
+  let stageCleared = false;
+  let time = 0;
+  let lastTs = performance.now();
+  let shake = 0;
+
+  let camX = 0;
+  let camY = 0;
+  let mouseX = vw / 2;
+  let mouseY = vh / 2;
+  let mouseDown = false;
+  const keys = {};
+
+  let props = [];
+  let enemies = [];
+  let projectiles = [];
+  let effects = [];
+  let zones = [];
+  let totems = [];
+  let pickups = [];
+  let particles = [];
+  let floaters = [];
+
+  let prologueTimer = 0;
+  let prologuePhase = 0;
+  let killsThisStage = 0;
+  let totalKills = 0;
+  let nearTrainer = false;
+  let nearElder = false;
+  let nearChest = false;
+  let nearPortal = false;
+  let villageState = null;
+  let trainer = { x: 220, y: WORLD.height / 2 - 110 };
+  let hoveredSide = "sunforged";
+  let pendingFaction = null;
+
+  let player = createFreshPlayer("sunforged");
+
+  function createFreshPlayer(factionId) {
+    const f = FACTIONS[factionId];
+    const ranks = {};
+    const cooldowns = {};
+    f.abilities.forEach((a) => {
+      ranks[a.id] = a.starter ? 1 : 0;
+      cooldowns[a.id] = 0;
+    });
+    return {
+      x: 260,
+      y: WORLD.height / 2,
+      r: 20,
+      angle: 0,
+      speed: 235,
+      hp: 130,
+      maxHp: 130,
+      shield: 0,
+      energy: 100,
+      maxEnergy: 100,
+      level: 1,
+      xp: 0,
+      xpNext: 60,
+      gold: 45,
+      attackCd: 0,
+      dashTimer: 0,
+      dashVx: 0,
+      dashVy: 0,
+      invuln: 0,
+      ranks,
+      cooldowns
+    };
+  }
+
+  // Helpers
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function dist(ax, ay, bx, by) { return Math.hypot(bx - ax, by - ay); }
+  function toast(msg) {
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = msg;
+    toastArea.appendChild(el);
+    setTimeout(() => el.remove(), 2650);
+  }
+  function addFloater(x, y, text, color = "#fff", size = 15) {
+    floaters.push({ x, y, text, color, size, life: 0.9, maxLife: 0.9, vy: -46 });
+  }
+  function spawnParticles(x, y, color, count = 10, speed = 150, life = 0.45) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.35 + Math.random() * 0.65) * speed;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        r: 2.5 + Math.random() * 4,
+        color,
+        life: life * (0.6 + Math.random() * 0.5),
+        maxLife: life
+      });
+    }
+  }
+
+  // Check if any ability or upgrade is trainable right now
+  function hasTrainableAbility() {
+    if (!faction) return false;
+    return faction.abilities.some((ab) => {
+      const curRank = player.ranks[ab.id];
+      if (curRank >= ab.maxRank) return false;
+      const next = ab.ranks[curRank];
+      return player.level >= next.level && player.gold >= next.cost;
+    });
+  }
+
+  const btnCutscenePause = document.getElementById("btnCutscenePause");
+
+  // STORY FLOW (Full-screen animated cinematic cutscene)
+  function openStory(factionId = null) {
+    AudioSFX.unlock();
+    AudioSFX.click();
+    if (factionId) pendingFaction = factionId;
+    titleScreen.classList.remove("active");
+    endOverlay.classList.remove("active");
+    storyOverlay.classList.add("active");
+    mode = "story";
+    btnCutscenePause.innerHTML = `Pause <kbd>Space</kbd>`;
+    Cutscene.start(pendingFaction || hoveredSide || "sunforged", () => {
+      storyOverlay.classList.remove("active");
+      const chosen = pendingFaction || hoveredSide || "sunforged";
+      pendingFaction = null;
+      startCampaign(chosen);
+    });
+  }
+
+  function renderStorySlide() {
+    const s = STORY_SLIDES[storyIdx];
+    storyChapter.textContent = s.chapter;
+    storyTitle.textContent = s.title;
+    storyText.textContent = s.text;
+    WorldArt.drawStorySlide(storyCanvas, s.scene);
+    storyDots.innerHTML = STORY_SLIDES.map((_, i) =>
+      `<span class="story-dot ${i === storyIdx ? "active" : ""}"></span>`
+    ).join("");
+    document.getElementById("btnStoryNext").textContent =
+      storyIdx === STORY_SLIDES.length - 1 ? "Enter the Prologue" : "Next";
+  }
+
+  function startPrologue() {
+    AudioSFX.horn();
+    storyOverlay.classList.remove("active");
+    prologueBanner.classList.remove("hidden");
+    mode = "prologue";
+    prologueTimer = 0;
+    prologuePhase = 0;
+    enemies = [];
+    particles = [];
+    effects = [];
+    floaters = [];
+    prologueTitle.textContent = "Prologue: The Broken Bridge";
+    prologueSub.textContent = "King Aurelian and King Vaelgor collide in the eclipse...";
+  }
+
+  function openFactionSelect() {
+    AudioSFX.click();
+    storyOverlay.classList.remove("active");
+    prologueBanner.classList.add("hidden");
+    endOverlay.classList.remove("active");
+    hud.classList.add("hidden");
+    factionOverlay.classList.remove("active");
+    titleScreen.classList.add("active");
+    mode = "title";
+    updateSplitHighlight();
+    AudioSFX.startTitleMusic();
+  }
+
+  function updateSplitHighlight() {
+    document.querySelectorAll(".split-side").forEach((el) => {
+      el.classList.toggle("selected", el.dataset.side === hoveredSide);
+    });
+  }
+
+  function startCampaign(factionId) {
+    AudioSFX.unlock();
+    AudioSFX.stopTitleMusic();
+    AudioSFX.horn();
+    faction = FACTIONS[factionId];
+    player = createFreshPlayer(factionId);
+    stageIdx = 0;
+    totalKills = 0;
+    titleScreen.classList.remove("active");
+    factionOverlay.classList.remove("active");
+    endOverlay.classList.remove("active");
+    hud.classList.remove("hidden");
+    const port = document.getElementById("hudPortrait");
+    port.textContent = faction.crest;
+    port.className = "portrait" + (faction.id === "ashbound" ? " ashbound" : "");
+    document.getElementById("hudName").textContent = faction.championName;
+    loadStage(0);
+    mode = "play";
+    toast(`Avenge ${faction.fallenKing}! Visit ${faction.trainer.name} to train abilities.`);
+  }
+
+  function loadStage(idx) {
+    stageIdx = idx;
+    stageCleared = false;
+    killsThisStage = 0;
+    enemies = [];
+    projectiles = [];
+    effects = [];
+    zones = [];
+    totems = [];
+    pickups = [];
+    particles = [];
+    floaters = [];
+
+    const sc = faction.stages[stageIdx];
+    player.x = 240;
+    player.y = WORLD.height / 2;
+    player.hp = player.maxHp;
+    player.energy = player.maxEnergy;
+    villageState = null;
+    nearElder = false;
+    nearChest = false;
+    nearPortal = false;
+
+    if (sc.isVillage) {
+      stageCleared = true; // Player can march to Stage 1 whenever ready!
+      trainer = { x: 520, y: WORLD.height / 2 - 110 };
+      props = WorldArt.buildStageProps(WORLD.width, WORLD.height, stageIdx, faction.id, true);
+      villageState = {
+        elder: { x: 430, y: WORLD.height / 2 + 80, name: sc.elderName, quote: sc.elderQuote },
+        chest: { x: 680, y: WORLD.height / 2 + 135, opened: false },
+        portal: { x: WORLD.width - 170, y: WORLD.height / 2 },
+        villagers: [
+          { x: 580, y: WORLD.height / 2 - 140, range: 44, speed: 0.7, phase: 0.2, tunic: faction.id === "sunforged" ? "#547aa8" : "#7a4438", name: "Blacksmith" },
+          { x: 840, y: WORLD.height / 2 + 110, range: 52, speed: 0.6, phase: 1.9, tunic: faction.id === "sunforged" ? "#6b9448" : "#5c4a5c", name: "Innkeeper" },
+          { x: 880, y: WORLD.height / 2 - 115, range: 38, speed: 0.85, phase: 3.1, tunic: faction.id === "sunforged" ? "#a86b3a" : "#8a5a32", name: "Scout" }
+        ]
+      };
+      // Spawn an attackable Wooden Training Dummy in the square!
+      enemies.push({
+        isDummy: true,
+        isBoss: false,
+        name: "Training Dummy",
+        x: 920,
+        y: WORLD.height / 2,
+        r: 22,
+        hp: 9999,
+        maxHp: 9999,
+        speed: 0,
+        dmg: 0,
+        color: "#b88a50",
+        atkCd: 999,
+        hitFlash: 0
+      });
+      toast(`Welcome to ${sc.name}! Speak with ${sc.elderName}, loot the chest, and train with ${faction.trainer.name}.`);
+    } else {
+      trainer = { x: 220, y: WORLD.height / 2 - 115 };
+      props = WorldArt.buildStageProps(WORLD.width, WORLD.height, stageIdx, faction.id, false);
+
+      // Spawn enemies
+      if (sc.boss) {
+        enemies.push({
+          isBoss: true,
+          name: sc.boss.name,
+          title: sc.boss.title,
+          x: WORLD.width / 2 + 230,
+          y: WORLD.height / 2,
+          r: 34,
+          hp: sc.boss.hp,
+          maxHp: sc.boss.hp,
+          speed: sc.boss.speed,
+          dmg: sc.boss.dmg,
+          color: sc.boss.color,
+          atkCd: 0.9,
+          specialCd: 3.8,
+          hitFlash: 0
+        });
+        // Two honor guards
+        for (let i = 0; i < 2; i++) {
+          spawnEnemy(WORLD.width / 2 + 120, WORLD.height / 2 + (i === 0 ? -160 : 160), sc, true);
+        }
+        toast(`${sc.boss.name} awaits! Defeat them to avenge ${faction.fallenKing}!`);
+      } else {
+        const count = sc.goalKills;
+        for (let i = 0; i < count; i++) {
+          const ex = 640 + Math.random() * (WORLD.width - 820);
+          const ey = 160 + Math.random() * (WORLD.height - 320);
+          spawnEnemy(ex, ey, sc, false);
+        }
+      }
+    }
+    buildActionBar();
+    updateHUD();
+  }
+
+  function spawnEnemy(x, y, sc, elite) {
+    const scale = 1 + stageIdx * 0.38;
+    const hp = Math.round((elite ? 95 : 58) * scale);
+    enemies.push({
+      isBoss: false,
+      name: sc.enemyLabel,
+      x, y,
+      r: elite ? 20 : 16,
+      hp,
+      maxHp: hp,
+      speed: elite ? 98 : 88 + Math.random() * 18,
+      dmg: Math.round((elite ? 14 : 9) * scale),
+      color: sc.enemyColor,
+      atkCd: 0.6 + Math.random() * 0.5,
+      hitFlash: 0
+    });
+  }
+
+  // UI: Action Bar
+  function buildActionBar() {
+    const bar = document.getElementById("actionBar");
+    bar.innerHTML = "";
+    faction.abilities.forEach((ab) => {
+      const rank = player.ranks[ab.id];
+      const slot = document.createElement("div");
+      slot.className = "slot" + (rank === 0 ? " locked" : "");
+      slot.dataset.ab = ab.id;
+      slot.title = `${ab.name}${rank > 0 ? ` (Rank ${rank})` : " — Train at Trainer"}`;
+      slot.innerHTML = `
+        <span class="slot-key">${ab.key}</span>
+        <span class="slot-icon">${ab.icon}</span>
+        ${rank > 0 ? `<span class="slot-rank">R${rank}</span>` : ""}
+        <div class="slot-cd hidden" id="cd-${ab.id}"></div>
+      `;
+      slot.addEventListener("click", () => {
+        if (mode === "play" && rank > 0) castAbility(ab.id);
+      });
+      bar.appendChild(slot);
+    });
+  }
+
+  function updateHUD() {
+    if (!faction) return;
+    document.getElementById("hudLevel").textContent = player.level;
+    document.getElementById("hpFill").style.width = `${(player.hp / player.maxHp) * 100}%`;
+    document.getElementById("hpText").textContent =
+      `${Math.ceil(player.hp)} / ${player.maxHp}` + (player.shield > 0 ? ` (+${Math.ceil(player.shield)})` : "");
+    document.getElementById("energyFill").style.width = `${(player.energy / player.maxEnergy) * 100}%`;
+    document.getElementById("energyText").textContent = `${Math.floor(player.energy)} / ${player.maxEnergy}`;
+    document.getElementById("xpFill").style.width = `${Math.min(100, (player.xp / player.xpNext) * 100)}%`;
+    document.getElementById("xpText").textContent = `XP ${player.xp} / ${player.xpNext}`;
+    document.getElementById("hudGold").textContent = player.gold;
+
+    const sc = faction.stages[stageIdx];
+    document.getElementById("hudStage").textContent = sc.name;
+    document.getElementById("hudQuestTitle").textContent = sc.questTitle;
+    if (sc.isVillage) {
+      bossBarWrap.classList.add("hidden");
+      document.getElementById("hudQuestDesc").textContent = sc.questDesc;
+    } else if (sc.boss) {
+      const boss = enemies.find((e) => e.isBoss);
+      document.getElementById("hudQuestDesc").textContent = boss
+        ? `Defeat ${boss.name} (${Math.ceil(boss.hp)} HP)`
+        : "Victory! Enemy leader slain.";
+      if (boss) {
+        bossBarWrap.classList.remove("hidden");
+        document.getElementById("bossName").textContent = `${boss.name} — ${boss.title}`;
+        document.getElementById("bossHpFill").style.width = `${(boss.hp / boss.maxHp) * 100}%`;
+        document.getElementById("bossHpText").textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
+      } else {
+        bossBarWrap.classList.add("hidden");
+      }
+    } else {
+      bossBarWrap.classList.add("hidden");
+      document.getElementById("hudQuestDesc").textContent = stageCleared
+        ? "Area cleared! Visit the Trainer or advance."
+        : `${sc.enemyLabel}s defeated: ${killsThisStage} / ${sc.goalKills}`;
+    }
+
+    const trainBtn = document.getElementById("btnOpenTrainer");
+    if (nearTrainer || hasTrainableAbility()) {
+      trainBtn.classList.remove("hidden");
+      trainBtn.textContent = hasTrainableAbility()
+        ? `📖 Train New! (${nearTrainer ? "F" : "Camp"})`
+        : "📖 Train Abilities (F)";
+    } else {
+      trainBtn.classList.add("hidden");
+    }
+
+    const nextBtn = document.getElementById("btnNextStage");
+    if (stageCleared && stageIdx < faction.stages.length - 1) {
+      nextBtn.classList.remove("hidden");
+      nextBtn.textContent = sc.isVillage ? "March to Battle ➔" : "Advance ➔";
+    } else {
+      nextBtn.classList.add("hidden");
+    }
+
+    // Cooldown overlays
+    faction.abilities.forEach((ab) => {
+      const cdEl = document.getElementById(`cd-${ab.id}`);
+      if (!cdEl) return;
+      const cd = player.cooldowns[ab.id];
+      if (cd > 0.05) {
+        cdEl.classList.remove("hidden");
+        cdEl.textContent = cd.toFixed(cd < 1 ? 1 : 0);
+      } else {
+        cdEl.classList.add("hidden");
+      }
+    });
+  }
+
+  // TRAINER MODAL (WoW Style)
+  function openTrainer() {
+    if (!faction) return;
+    AudioSFX.click();
+    mode = "paused";
+    document.getElementById("trainerName").textContent = faction.trainer.name;
+    document.getElementById("trainerTitle").textContent = faction.trainer.title;
+    document.getElementById("trainerQuote").textContent = `"${faction.trainer.quote}"`;
+    renderTrainerList();
+    trainerOverlay.classList.add("active");
+  }
+
+  function renderTrainerList() {
+    document.getElementById("trainerGold").textContent = player.gold;
+    const list = document.getElementById("trainerList");
+    list.innerHTML = "";
+    faction.abilities.forEach((ab) => {
+      const curRank = player.ranks[ab.id];
+      const maxed = curRank >= ab.maxRank;
+      const next = maxed ? null : ab.ranks[curRank];
+      const canLvl = next && player.level >= next.level;
+      const canGold = next && player.gold >= next.cost;
+      const canBuy = next && canLvl && canGold;
+
+      const statParts = [];
+      if (next) {
+        if (next.dmg) statParts.push(`DMG ${next.dmg}`);
+        if (next.heal) statParts.push(`HEAL ${next.heal}`);
+        if (next.shield) statParts.push(`SHIELD ${next.shield}`);
+        if (next.cd) statParts.push(`CD ${next.cd}s`);
+      }
+
+      const row = document.createElement("div");
+      row.className = "ability-row" + (maxed ? " maxed" : "");
+      row.innerHTML = `
+        <div class="ability-icon-box">
+          <span class="ability-key-tag">${ab.key}</span>
+          ${ab.icon}
+        </div>
+        <div>
+          <div class="ability-title-row">
+            <span class="ability-name">${ab.name}</span>
+            <span class="rank-pill">${curRank === 0 ? "Not Learned" : `Rank ${curRank} / ${ab.maxRank}`}</span>
+          </div>
+          <div class="ability-desc">${ab.desc}</div>
+          <div class="ability-stats">${maxed ? "Mastered at maximum rank." : `Next Rank: ${statParts.join(" • ")}`}</div>
+        </div>
+        <div class="train-action">
+          ${maxed ? `<span class="req-text ok">✓ Max Rank</span>` : `
+            <span class="req-text ${canLvl ? "ok" : ""}">Lv ${next.level} • ${next.cost}g</span>
+            <button class="btn ${canBuy ? "btn-gold" : "btn-ghost"}" style="padding:7px 14px;font-size:12px;" ${canBuy ? "" : "disabled"}>
+              ${curRank === 0 ? "Learn" : "Upgrade"}
+            </button>
+          `}
+        </div>
+      `;
+      if (!maxed && canBuy) {
+        row.querySelector("button").addEventListener("click", () => {
+          player.gold -= next.cost;
+          player.ranks[ab.id] = curRank + 1;
+          AudioSFX.train();
+          toast(`${curRank === 0 ? "Learned" : "Upgraded"} ${ab.name} (Rank ${player.ranks[ab.id]})!`);
+          spawnParticles(player.x, player.y, faction.primary, 18, 170, 0.6);
+          buildActionBar();
+          renderTrainerList();
+          updateHUD();
+        });
+      }
+      list.appendChild(row);
+    });
+  }
+
+  function openSpellbook() {
+    if (!faction) return;
+    AudioSFX.click();
+    mode = "paused";
+    document.getElementById("spellbookTitle").textContent = `${faction.shortName} Spellbook`;
+    const list = document.getElementById("spellbookList");
+    list.innerHTML = "";
+    faction.abilities.forEach((ab) => {
+      const rank = player.ranks[ab.id];
+      const spec = rank > 0 ? ab.ranks[rank - 1] : ab.ranks[0];
+      const row = document.createElement("div");
+      row.className = "ability-row" + (rank > 0 ? " maxed" : "");
+      row.innerHTML = `
+        <div class="ability-icon-box">
+          <span class="ability-key-tag">${ab.key}</span>
+          ${ab.icon}
+        </div>
+        <div>
+          <div class="ability-title-row">
+            <span class="ability-name">${ab.name}</span>
+            <span class="rank-pill">${rank > 0 ? `Rank ${rank}` : "Untrained"}</span>
+          </div>
+          <div class="ability-desc">${ab.desc}</div>
+          <div class="ability-stats">Energy: ${ab.energy} • CD: ${spec.cd || ab.cd}s</div>
+        </div>
+        <div class="train-action">
+          <span class="req-text ${rank > 0 ? "ok" : ""}">${rank > 0 ? "Active" : `Visit ${faction.trainer.name}`}</span>
+        </div>
+      `;
+      list.appendChild(row);
+    });
+    spellbookOverlay.classList.add("active");
+  }
+
+  function closeModals() {
+    trainerOverlay.classList.remove("active");
+    spellbookOverlay.classList.remove("active");
+    if (mode === "paused") mode = "play";
+  }
+
+  // COMBAT & ABILITIES
+  function basicAttack() {
+    if (player.attackCd > 0) return;
+    player.attackCd = 0.34;
+    AudioSFX.swing();
+    const ang = player.angle;
+    const range = 74;
+    const dmg = 16 + (player.level - 1) * 5;
+    effects.push({ type: "arc", x: player.x, y: player.y, angle: ang, range, spread: 1.0, color: faction.secondary, life: 0.16, maxLife: 0.16 });
+    let hitAny = false;
+    enemies.forEach((e) => {
+      const d = dist(player.x, player.y, e.x, e.y);
+      if (d <= range + e.r) {
+        const ea = Math.atan2(e.y - player.y, e.x - player.x);
+        const diff = Math.abs(Math.atan2(Math.sin(ea - ang), Math.cos(ea - ang)));
+        if (diff <= 0.95) {
+          damageEnemy(e, dmg, false);
+          hitAny = true;
+        }
+      }
+    });
+    if (hitAny) AudioSFX.hit();
+  }
+
+  function castAbility(id) {
+    const ab = faction.abilities.find((a) => a.id === id);
+    if (!ab) return;
+    const rank = player.ranks[id];
+    if (rank <= 0) {
+      toast(`Train ${ab.name} with ${faction.trainer.name}!`);
+      return;
+    }
+    if (player.cooldowns[id] > 0) return;
+    if (player.energy < ab.energy) {
+      addFloater(player.x, player.y - 34, "Low Energy", "#6bb3ff", 13);
+      return;
+    }
+    const spec = ab.ranks[rank - 1];
+    player.energy -= ab.energy;
+    player.cooldowns[id] = spec.cd || ab.cd;
+
+    const worldMx = camX + mouseX;
+    const worldMy = camY + mouseY;
+    const ang = Math.atan2(worldMy - player.y, worldMx - player.x);
+    const isSun = faction.id === "sunforged";
+
+    if (ab.type === "cleave") {
+      isSun ? AudioSFX.castSun() : AudioSFX.castAsh();
+      effects.push({ type: "arc", x: player.x, y: player.y, angle: ang, range: spec.range, spread: 1.5, color: faction.primary, life: 0.25, maxLife: 0.25 });
+      enemies.forEach((e) => {
+        if (dist(player.x, player.y, e.x, e.y) <= spec.range + e.r) {
+          const ea = Math.atan2(e.y - player.y, e.x - player.x);
+          if (Math.abs(Math.atan2(Math.sin(ea - ang), Math.cos(ea - ang))) <= 1.25) {
+            damageEnemy(e, spec.dmg, true);
+          }
+        }
+      });
+      shake = Math.max(shake, 5);
+    } else if (ab.type === "ward") {
+      AudioSFX.heal();
+      player.hp = Math.min(player.maxHp, player.hp + spec.heal);
+      player.shield = Math.max(player.shield, spec.shield);
+      addFloater(player.x, player.y - 38, `+${spec.heal} HP`, "#6ef08d", 15);
+      effects.push({ type: "ring", x: player.x, y: player.y, r: 68, color: faction.secondary, life: 0.45, maxLife: 0.45 });
+      spawnParticles(player.x, player.y, "#ffe896", 14, 120, 0.5);
+    } else if (ab.type === "nova") {
+      AudioSFX.castAsh();
+      player.hp = Math.min(player.maxHp, player.hp + (spec.heal || 0));
+      effects.push({ type: "ring", x: player.x, y: player.y, r: spec.radius, color: faction.primary, life: 0.4, maxLife: 0.4 });
+      spawnParticles(player.x, player.y, faction.primary, 20, 220, 0.5);
+      enemies.forEach((e) => {
+        const d = dist(player.x, player.y, e.x, e.y);
+        if (d <= spec.radius + e.r) {
+          damageEnemy(e, spec.dmg, true);
+          const pa = Math.atan2(e.y - player.y, e.x - player.x);
+          e.x = clamp(e.x + Math.cos(pa) * 44, 40, WORLD.width - 40);
+          e.y = clamp(e.y + Math.sin(pa) * 44, 40, WORLD.height - 40);
+        }
+      });
+      shake = Math.max(shake, 7);
+    } else if (ab.type === "beam") {
+      AudioSFX.castSun();
+      const len = 460;
+      const x2 = player.x + Math.cos(ang) * len;
+      const y2 = player.y + Math.sin(ang) * len;
+      effects.push({ type: "beam", x1: player.x, y1: player.y, x2, y2, width: spec.width, color: faction.primary, life: 0.3, maxLife: 0.3 });
+      enemies.forEach((e) => {
+        const d = pointToSegmentDist(e.x, e.y, player.x, player.y, x2, y2);
+        if (d <= spec.width * 0.7 + e.r) damageEnemy(e, spec.dmg, true);
+      });
+      shake = Math.max(shake, 6);
+    } else if (ab.type === "projectile") {
+      AudioSFX.castAsh();
+      projectiles.push({
+        fromPlayer: true,
+        x: player.x + Math.cos(ang) * 20,
+        y: player.y + Math.sin(ang) * 20,
+        vx: Math.cos(ang) * 460,
+        vy: Math.sin(ang) * 460,
+        r: 12,
+        dmg: spec.dmg,
+        splash: spec.radius,
+        color: faction.primary,
+        life: 1.5
+      });
+    } else if (ab.type === "aoe_dot") {
+      AudioSFX.castSun();
+      zones.push({ x: player.x, y: player.y, r: spec.radius, dmg: spec.dmg, tick: 0.5, life: 4.0, color: faction.primary });
+    } else if (ab.type === "totem") {
+      AudioSFX.castAsh();
+      totems.push({ x: player.x + Math.cos(ang) * 40, y: player.y + Math.sin(ang) * 40, dmg: spec.dmg, life: spec.duration, fireCd: 0.4 });
+      spawnParticles(player.x + Math.cos(ang) * 40, player.y + Math.sin(ang) * 40, faction.primary, 14, 120, 0.4);
+    } else if (ab.type === "dash") {
+      isSun ? AudioSFX.castSun() : AudioSFX.castAsh();
+      player.dashTimer = 0.22;
+      player.dashVx = Math.cos(ang) * (spec.dist / 0.22);
+      player.dashVy = Math.sin(ang) * (spec.dist / 0.22);
+      player.invuln = 0.26;
+      player.dashDmg = spec.dmg;
+      shake = Math.max(shake, 5);
+    } else if (ab.type === "meteor") {
+      isSun ? AudioSFX.castSun() : AudioSFX.castAsh();
+      const tx = clamp(worldMx, 60, WORLD.width - 60);
+      const ty = clamp(worldMy, 60, WORLD.height - 60);
+      effects.push({ type: "meteor", x: tx, y: ty, r: spec.radius, color: faction.primary, life: 0.55, maxLife: 0.55 });
+      spawnParticles(tx, ty, faction.primary, 32, 260, 0.7);
+      enemies.forEach((e) => {
+        if (dist(tx, ty, e.x, e.y) <= spec.radius + e.r) damageEnemy(e, spec.dmg, true);
+      });
+      shake = Math.max(shake, 11);
+    }
+  }
+
+  function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    if (len2 === 0) return dist(px, py, x1, y1);
+    let t = ((px - x1) * dx + (py - y1) * dy) / len2;
+    t = clamp(t, 0, 1);
+    return dist(px, py, x1 + t * dx, y1 + t * dy);
+  }
+
+  function damageEnemy(e, amount, heavy) {
+    const isCrit = Math.random() < (heavy ? 0.24 : 0.14);
+    const dmg = Math.round(amount * (isCrit ? 1.55 : 1));
+    e.hp -= dmg;
+    e.hitFlash = 0.12;
+    if (isCrit) AudioSFX.crit();
+    addFloater(e.x + (Math.random() - 0.5) * 18, e.y - e.r - 6, isCrit ? `${dmg}!` : `${dmg}`, isCrit ? "#ffe169" : "#fff", isCrit ? 19 : 14);
+    spawnParticles(e.x, e.y, e.color, isCrit ? 10 : 5, 130, 0.35);
+    if (e.isDummy) {
+      e.hp = e.maxHp;
+      return;
+    }
+    if (e.hp <= 0) handleEnemyDeath(e);
+  }
+
+  function handleEnemyDeath(e) {
+    const idx = enemies.indexOf(e);
+    if (idx === -1) return;
+    enemies.splice(idx, 1);
+    totalKills++;
+    if (!e.isBoss) killsThisStage++;
+    const xpGain = e.isBoss ? 140 : 24 + stageIdx * 10;
+    const goldGain = e.isBoss ? 120 : 14 + Math.floor(Math.random() * 10) + stageIdx * 5;
+    gainXP(xpGain);
+    pickups.push({ x: e.x, y: e.y, gold: goldGain, life: 16 });
+    spawnParticles(e.x, e.y, e.color, e.isBoss ? 40 : 16, 220, 0.6);
+
+    const sc = faction.stages[stageIdx];
+    if (e.isBoss) {
+      AudioSFX.levelUp();
+      mode = "end";
+      hud.classList.add("hidden");
+      document.getElementById("endEmblem").textContent = "👑";
+      document.getElementById("endTitle").textContent = "Vengeance Claimed!";
+      document.getElementById("endSubtitle").textContent =
+        `You defeated ${e.name} and avenged ${faction.fallenKing} in the name of the ${faction.name}.`;
+      document.getElementById("endStats").innerHTML =
+        `<span>Level ${player.level}</span><span>•</span><span>${totalKills} Enemies Defeated</span><span>•</span><span>${player.gold + goldGain}g Earned</span>`;
+      endOverlay.classList.add("active");
+    } else if (!sc.boss && killsThisStage >= sc.goalKills && !stageCleared) {
+      stageCleared = true;
+      AudioSFX.train();
+      toast("Stage Cleared! Visit the Trainer or click Advance ➔");
+    }
+  }
+
+  function gainXP(amount) {
+    player.xp += amount;
+    addFloater(player.x, player.y - 46, `+${amount} XP`, "#c98bff", 13);
+    while (player.xp >= player.xpNext) {
+      player.xp -= player.xpNext;
+      player.level++;
+      player.xpNext = Math.round(player.xpNext * 1.35);
+      player.maxHp += 26;
+      player.hp = player.maxHp;
+      player.maxEnergy += 12;
+      player.energy = player.maxEnergy;
+      AudioSFX.levelUp();
+      effects.push({ type: "pillar", x: player.x, y: player.y, color: "#ffe17d", life: 0.9, maxLife: 0.9 });
+      toast(`Level Up! You are now Level ${player.level}! Visit ${faction.trainer.name} for new ranks.`);
+    }
+  }
+
+  function damagePlayer(amount) {
+    if (player.invuln > 0) return;
+    let rem = amount;
+    if (player.shield > 0) {
+      const abs = Math.min(player.shield, rem);
+      player.shield -= abs;
+      rem -= abs;
+    }
+    if (rem > 0) {
+      player.hp -= rem;
+      addFloater(player.x, player.y - 30, `-${Math.round(rem)}`, "#ff6b6b", 15);
+      shake = Math.max(shake, 4);
+    }
+    player.invuln = 0.25;
+    if (player.hp <= 0) {
+      player.hp = 0;
+      mode = "end";
+      hud.classList.add("hidden");
+      document.getElementById("endEmblem").textContent = "💀";
+      document.getElementById("endTitle").textContent = "Fallen in Battle";
+      document.getElementById("endSubtitle").textContent =
+        `The war for ${faction.fallenKing} is not over. Train harder and return to the fight.`;
+      document.getElementById("endStats").innerHTML =
+        `<span>Level ${player.level}</span><span>•</span><span>${totalKills} Enemies Defeated</span>`;
+      endOverlay.classList.add("active");
+    }
+  }
+
+  // UPDATE LOOP
+  function update(dt) {
+    time += dt;
+    if (shake > 0) shake = Math.max(0, shake - dt * 28);
+
+    if (mode === "story") {
+      Cutscene.update(dt);
+      return;
+    }
+
+    if (mode === "prologue") {
+      prologueTimer += dt;
+      if (prologueTimer > 2.2 && prologuePhase === 0) {
+        prologuePhase = 1;
+        AudioSFX.crit();
+        shake = 10;
+        spawnParticles(vw / 2, vh / 2, "#ffd970", 28, 260, 0.9);
+        spawnParticles(vw / 2, vh / 2, "#ff5c33", 28, 260, 0.9);
+        prologueSub.textContent = "With a blinding flash, both King Aurelian and King Vaelgor fall!";
+      }
+      if (prologueTimer > 4.6) {
+        prologueBanner.classList.add("hidden");
+        if (pendingFaction) {
+          const chosen = pendingFaction;
+          pendingFaction = null;
+          startCampaign(chosen);
+        } else {
+          openFactionSelect();
+        }
+      }
+      updateParticles(dt);
+      return;
+    }
+
+    if (mode !== "play" || !faction) return;
+
+    // Cooldowns & regen
+    player.attackCd = Math.max(0, player.attackCd - dt);
+    player.invuln = Math.max(0, player.invuln - dt);
+    player.energy = Math.min(player.maxEnergy, player.energy + 14 * dt);
+    Object.keys(player.cooldowns).forEach((k) => {
+      if (player.cooldowns[k] > 0) player.cooldowns[k] = Math.max(0, player.cooldowns[k] - dt);
+    });
+
+    // Movement
+    if (player.dashTimer > 0) {
+      player.dashTimer -= dt;
+      player.x = clamp(player.x + player.dashVx * dt, 40, WORLD.width - 40);
+      player.y = clamp(player.y + player.dashVy * dt, 40, WORLD.height - 40);
+      enemies.forEach((e) => {
+        if (dist(player.x, player.y, e.x, e.y) < player.r + e.r + 12 && e.hitFlash <= 0) {
+          damageEnemy(e, player.dashDmg || 40, true);
+        }
+      });
+    } else {
+      let mx = 0, my = 0;
+      if (keys["w"] || keys["arrowup"]) my -= 1;
+      if (keys["s"] || keys["arrowdown"]) my += 1;
+      if (keys["a"] || keys["arrowleft"]) mx -= 1;
+      if (keys["d"] || keys["arrowright"]) mx += 1;
+      if (mx !== 0 || my !== 0) {
+        const len = Math.hypot(mx, my);
+        player.x = clamp(player.x + (mx / len) * player.speed * dt, 40, WORLD.width - 40);
+        player.y = clamp(player.y + (my / len) * player.speed * dt, 40, WORLD.height - 40);
+      }
+    }
+
+    // Aim
+    player.angle = Math.atan2(camY + mouseY - player.y, camX + mouseX - player.x);
+    if (mouseDown || keys[" "]) basicAttack();
+
+    // Camera smooth follow
+    const targetCamX = clamp(player.x - vw / 2, 0, Math.max(0, WORLD.width - vw));
+    const targetCamY = clamp(player.y - vh / 2, 0, Math.max(0, WORLD.height - vh));
+    camX += (targetCamX - camX) * Math.min(1, dt * 8);
+    camY += (targetCamY - camY) * Math.min(1, dt * 8);
+
+    // Trainer & village object proximity
+    nearTrainer = dist(player.x, player.y, trainer.x, trainer.y) < 92;
+    nearElder = villageState ? dist(player.x, player.y, villageState.elder.x, villageState.elder.y) < 88 : false;
+    nearChest = villageState && !villageState.chest.opened
+      ? dist(player.x, player.y, villageState.chest.x, villageState.chest.y) < 72
+      : false;
+    nearPortal = villageState ? dist(player.x, player.y, villageState.portal.x, villageState.portal.y) < 70 : false;
+
+    if (nearPortal) {
+      AudioSFX.horn();
+      loadStage(1);
+      return;
+    }
+
+    if (nearChest) {
+      interactPrompt.textContent = "Press F to open Supply Chest (+50g)";
+      interactPrompt.classList.remove("hidden");
+    } else if (nearElder) {
+      interactPrompt.textContent = `Press F to speak with ${villageState.elder.name}`;
+      interactPrompt.classList.remove("hidden");
+    } else if (nearTrainer) {
+      interactPrompt.textContent = `Press F to train with ${faction.trainer.name}`;
+      interactPrompt.classList.remove("hidden");
+    } else {
+      interactPrompt.classList.add("hidden");
+    }
+
+    // Enemies AI (skip harmless Training Dummy!)
+    enemies.forEach((e) => {
+      if (e.hitFlash > 0) e.hitFlash -= dt;
+      if (e.isDummy) {
+        e.hp = e.maxHp;
+        return;
+      }
+      e.atkCd -= dt;
+      const d = dist(e.x, e.y, player.x, player.y);
+      const a = Math.atan2(player.y - e.y, player.x - e.x);
+      if (d > e.r + player.r + 6) {
+        e.x = clamp(e.x + Math.cos(a) * e.speed * dt, 40, WORLD.width - 40);
+        e.y = clamp(e.y + Math.sin(a) * e.speed * dt, 40, WORLD.height - 40);
+      } else if (e.atkCd <= 0) {
+        e.atkCd = e.isBoss ? 1.1 : 1.05;
+        damagePlayer(e.dmg);
+      }
+      if (e.isBoss) {
+        e.specialCd -= dt;
+        if (e.specialCd <= 0) {
+          e.specialCd = 4.2;
+          effects.push({ type: "ring", x: e.x, y: e.y, r: 135, color: e.color, life: 0.45, maxLife: 0.45 });
+          AudioSFX.castAsh();
+          if (d < 135 + player.r) damagePlayer(Math.round(e.dmg * 1.25));
+        }
+      }
+    });
+
+    // Zones (Consecration)
+    for (let i = zones.length - 1; i >= 0; i--) {
+      const z = zones[i];
+      z.life -= dt;
+      z.tick -= dt;
+      if (z.tick <= 0) {
+        z.tick = 0.55;
+        enemies.slice().forEach((e) => {
+          if (dist(z.x, z.y, e.x, e.y) <= z.r + e.r) damageEnemy(e, z.dmg, false);
+        });
+      }
+      if (z.life <= 0) zones.splice(i, 1);
+    }
+
+    // Totems
+    for (let i = totems.length - 1; i >= 0; i--) {
+      const t = totems[i];
+      t.life -= dt;
+      t.fireCd -= dt;
+      if (t.fireCd <= 0 && enemies.length > 0) {
+        let best = null, bestD = 320;
+        enemies.forEach((e) => {
+          const d = dist(t.x, t.y, e.x, e.y);
+          if (d < bestD) { bestD = d; best = e; }
+        });
+        if (best) {
+          t.fireCd = 0.9;
+          const a = Math.atan2(best.y - t.y, best.x - t.x);
+          projectiles.push({
+            fromPlayer: true, x: t.x, y: t.y,
+            vx: Math.cos(a) * 400, vy: Math.sin(a) * 400,
+            r: 8, dmg: t.dmg, splash: 26, color: faction.primary, life: 1.0
+          });
+        }
+      }
+      if (t.life <= 0) totems.splice(i, 1);
+    }
+
+    // Projectiles
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      let hit = false;
+      if (p.fromPlayer) {
+        for (const e of enemies.slice()) {
+          if (dist(p.x, p.y, e.x, e.y) <= p.r + e.r) {
+            hit = true;
+            if (p.splash) {
+              effects.push({ type: "ring", x: p.x, y: p.y, r: p.splash, color: p.color, life: 0.3, maxLife: 0.3 });
+              enemies.slice().forEach((se) => {
+                if (dist(p.x, p.y, se.x, se.y) <= p.splash + se.r) damageEnemy(se, p.dmg, true);
+              });
+            } else {
+              damageEnemy(e, p.dmg, true);
+            }
+            break;
+          }
+        }
+      }
+      if (hit || p.life <= 0) projectiles.splice(i, 1);
+    }
+
+    // Pickups (Gold)
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const g = pickups[i];
+      g.life -= dt;
+      const d = dist(player.x, player.y, g.x, g.y);
+      if (d < 95) {
+        const a = Math.atan2(player.y - g.y, player.x - g.x);
+        g.x += Math.cos(a) * 260 * dt;
+        g.y += Math.sin(a) * 260 * dt;
+      }
+      if (d < player.r + 16) {
+        player.gold += g.gold;
+        AudioSFX.coin();
+        addFloater(g.x, g.y - 16, `+${g.gold}g`, "#ffd966", 13);
+        pickups.splice(i, 1);
+      } else if (g.life <= 0) {
+        pickups.splice(i, 1);
+      }
+    }
+
+    // Effects, particles, floaters
+    for (let i = effects.length - 1; i >= 0; i--) {
+      effects[i].life -= dt;
+      if (effects[i].life <= 0) effects.splice(i, 1);
+    }
+    updateParticles(dt);
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      f.life -= dt;
+      f.y += f.vy * dt;
+      if (f.life <= 0) floaters.splice(i, 1);
+    }
+
+    updateHUD();
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  // RENDER LOOP
+  function render() {
+    ctx.clearRect(0, 0, vw, vh);
+    if (mode === "story") {
+      Cutscene.render(ctx, vw, vh);
+      return;
+    }
+    if (mode === "title") {
+      TitleScene.draw(ctx, vw, vh, time, hoveredSide);
+      return;
+    }
+    if (mode === "prologue") {
+      renderPrologue();
+      return;
+    }
+    if (!faction) {
+      TitleScene.draw(ctx, vw, vh, time, hoveredSide);
+      return;
+    }
+
+    const sc = faction.stages[stageIdx];
+    const sx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+    const sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+
+    ctx.save();
+    ctx.translate(-camX + sx, -camY + sy);
+
+    WorldArt.drawGround(ctx, WORLD, camX, camY, vw, vh, sc, time);
+    WorldArt.drawProps(ctx, props, faction.primary, faction.accent, time);
+
+    // Consecration zones
+    zones.forEach((z) => {
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.42, z.life * 0.25);
+      ctx.fillStyle = z.color;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#fff1b8";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Gold coins
+    pickups.forEach((g) => {
+      const bob = Math.sin(time * 6 + g.x) * 3;
+      ctx.fillStyle = "#ffd65c";
+      ctx.beginPath();
+      ctx.arc(g.x, g.y + bob, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#a36d12";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+
+    // Village NPCs, Elder, Chest, and War-Gate Portal
+    if (villageState) {
+      WorldArt.drawVillageEntities(ctx, villageState, faction, time, nearElder, nearPortal, nearChest);
+    }
+
+    // Trainer NPC
+    WorldArt.drawTrainer(ctx, trainer, faction, time, hasTrainableAbility(), nearTrainer);
+
+    // Totems
+    totems.forEach((t) => {
+      ctx.fillStyle = "#2b1b17";
+      ctx.fillRect(t.x - 10, t.y - 16, 20, 30);
+      ctx.strokeStyle = faction.primary;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(t.x - 10, t.y - 16, 20, 30);
+      ctx.font = "18px serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("🔥", t.x, t.y - 12);
+    });
+
+    // Enemies
+    enemies.forEach((e) => {
+      ctx.fillStyle = "rgba(0,0,0,0.38)";
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + e.r * 0.85, e.r * 0.9, e.r * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : e.color;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = e.isBoss ? "#ffe28a" : "#1f1412";
+      ctx.lineWidth = e.isBoss ? 4 : 2.5;
+      ctx.stroke();
+
+      ctx.font = e.isBoss ? "26px serif" : "15px serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(e.isDummy ? "🎯" : e.isBoss ? "👑" : "⚔", e.x, e.y);
+
+      // Mini HP bar (or label on Training Dummy)
+      if (e.isDummy) {
+        ctx.font = "bold 10px Segoe UI, sans-serif";
+        ctx.fillStyle = "#ffe89e";
+        ctx.fillText("Training Dummy", e.x, e.y - e.r - 10);
+      } else if (!e.isBoss) {
+        const bw = 38;
+        ctx.fillStyle = "rgba(0,0,0,0.65)";
+        ctx.fillRect(e.x - bw / 2, e.y - e.r - 12, bw, 6);
+        ctx.fillStyle = "#e04646";
+        ctx.fillRect(e.x - bw / 2, e.y - e.r - 12, bw * Math.max(0, e.hp / e.maxHp), 6);
+      }
+    });
+
+    // Player
+    ctx.fillStyle = "rgba(0,0,0,0.42)";
+    ctx.beginPath();
+    ctx.ellipse(player.x, player.y + 18, 20, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (player.shield > 0) {
+      ctx.save();
+      ctx.strokeStyle = faction.secondary;
+      ctx.lineWidth = 3;
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.r + 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.fillStyle = faction.id === "sunforged" ? "#f4cc5e" : "#40221d";
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = faction.secondary;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Weapon direction indicator
+    const wx = player.x + Math.cos(player.angle) * 26;
+    const wy = player.y + Math.sin(player.angle) * 26;
+    ctx.strokeStyle = faction.secondary;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(player.x + Math.cos(player.angle) * 14, player.y + Math.sin(player.angle) * 14);
+    ctx.lineTo(wx + Math.cos(player.angle) * 10, wy + Math.sin(player.angle) * 10);
+    ctx.stroke();
+
+    ctx.font = "18px serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(faction.crest, player.x, player.y);
+
+    // Projectiles
+    projectiles.forEach((p) => {
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    });
+
+    // Effects
+    effects.forEach((ef) => {
+      const a = ef.life / ef.maxLife;
+      ctx.save();
+      ctx.globalAlpha = a;
+      if (ef.type === "arc") {
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = 10 * a;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.range * 0.8, ef.angle - ef.spread / 2, ef.angle + ef.spread / 2);
+        ctx.stroke();
+      } else if (ef.type === "ring") {
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = 8 * a;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.r * (1.05 - a * 0.35), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (ef.type === "beam") {
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = ef.width * a;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(ef.x1, ef.y1);
+        ctx.lineTo(ef.x2, ef.y2);
+        ctx.stroke();
+      } else if (ef.type === "meteor") {
+        ctx.fillStyle = ef.color;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.r * (1.1 - a * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (ef.type === "pillar") {
+        const pg = ctx.createLinearGradient(ef.x, ef.y - 260, ef.x, ef.y + 40);
+        pg.addColorStop(0, "rgba(255,230,130,0)");
+        pg.addColorStop(0.5, ef.color);
+        pg.addColorStop(1, "rgba(255,230,130,0)");
+        ctx.fillStyle = pg;
+        ctx.fillRect(ef.x - 32, ef.y - 260, 64, 300);
+      }
+      ctx.restore();
+    });
+
+    // Particles
+    particles.forEach((p) => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Floating combat text
+    floaters.forEach((f) => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+      ctx.font = `bold ${f.size}px Segoe UI, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillStyle = f.color;
+      ctx.shadowColor = "#000";
+      ctx.shadowBlur = 4;
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
+  function renderPrologue() {
+    const bg = ctx.createLinearGradient(0, 0, vw, vh);
+    bg.addColorStop(0, "#3b2c12");
+    bg.addColorStop(0.5, "#190c10");
+    bg.addColorStop(1, "#451910");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, vw, vh);
+
+    const cx = vw / 2;
+    const cy = vh / 2 + 20;
+    const spread = prologuePhase === 0 ? Math.max(36, 260 - prologueTimer * 105) : 140;
+
+    // Stone bridge
+    ctx.fillStyle = "#2f282a";
+    ctx.fillRect(0, cy - 85, vw, 170);
+    ctx.strokeStyle = "rgba(255,215,120,0.25)";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(0, cy - 85, vw, 170);
+
+    // King Aurelian
+    ctx.save();
+    ctx.globalAlpha = prologuePhase === 0 ? 1 : Math.max(0.25, 1 - (prologueTimer - 2.2) * 0.45);
+    ctx.fillStyle = "#f2c14e";
+    ctx.beginPath();
+    ctx.arc(cx - spread, cy, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = "30px serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("👑", cx - spread, cy);
+    ctx.font = "bold 14px Georgia, serif";
+    ctx.fillStyle = "#ffe89e";
+    ctx.fillText("King Aurelian", cx - spread, cy + 54);
+    ctx.restore();
+
+    // King Vaelgor
+    ctx.save();
+    ctx.globalAlpha = prologuePhase === 0 ? 1 : Math.max(0.25, 1 - (prologueTimer - 2.2) * 0.45);
+    ctx.fillStyle = "#f05a32";
+    ctx.beginPath();
+    ctx.arc(cx + spread, cy, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = "30px serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("👑", cx + spread, cy);
+    ctx.font = "bold 14px Georgia, serif";
+    ctx.fillStyle = "#ffbaa0";
+    ctx.fillText("King Vaelgor", cx + spread, cy + 54);
+    ctx.restore();
+
+    particles.forEach((p) => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+
+  function loop(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // EVENT LISTENERS
+  const btnToggleMusic = document.getElementById("btnToggleMusic");
+  function syncMusicLabel() {
+    btnToggleMusic.textContent = AudioSFX.isMusicOn() ? "🔊 Music On" : "🔇 Music Off";
+  }
+  btnToggleMusic.addEventListener("click", () => {
+    AudioSFX.unlock();
+    AudioSFX.toggleTitleMusic();
+    syncMusicLabel();
+  });
+  // Attempt immediate title music start, and guarantee start on first user gesture
+  AudioSFX.startTitleMusic();
+  const unlockMusicOnce = () => {
+    if (mode === "title" && AudioSFX.isMusicOn()) {
+      AudioSFX.startTitleMusic();
+    }
+    window.removeEventListener("pointerdown", unlockMusicOnce);
+    window.removeEventListener("keydown", unlockMusicOnce);
+  };
+  window.addEventListener("pointerdown", unlockMusicOnce);
+  window.addEventListener("keydown", unlockMusicOnce);
+
+  document.getElementById("btnStartStory").addEventListener("click", () => openStory(null));
+  document.querySelectorAll(".split-side").forEach((el) => {
+    el.addEventListener("mouseenter", () => {
+      hoveredSide = el.dataset.side;
+      updateSplitHighlight();
+    });
+    el.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      openStory(el.dataset.side);
+    });
+  });
+  updateSplitHighlight();
+  function toggleCutscenePause() {
+    const p = Cutscene.togglePause();
+    btnCutscenePause.innerHTML = p ? `Resume <kbd>Space</kbd>` : `Pause <kbd>Space</kbd>`;
+  }
+  btnCutscenePause.addEventListener("click", toggleCutscenePause);
+  document.getElementById("btnStorySkip").addEventListener("click", () => {
+    Cutscene.stop(true);
+    storyOverlay.classList.remove("active");
+    if (pendingFaction) {
+      const chosen = pendingFaction;
+      pendingFaction = null;
+      startCampaign(chosen);
+    } else {
+      openFactionSelect();
+    }
+  });
+  document.querySelectorAll("[data-pick]").forEach((btn) => {
+    btn.addEventListener("click", () => openStory(btn.dataset.pick));
+  });
+  document.getElementById("btnOpenTrainer").addEventListener("click", openTrainer);
+  document.getElementById("btnCloseTrainer").addEventListener("click", closeModals);
+  document.getElementById("btnOpenSpellbook").addEventListener("click", openSpellbook);
+  document.getElementById("btnCloseSpellbook").addEventListener("click", closeModals);
+  document.getElementById("btnNextStage").addEventListener("click", () => {
+    if (stageIdx < faction.stages.length - 1) loadStage(stageIdx + 1);
+  });
+  document.getElementById("btnRetry").addEventListener("click", () => startCampaign(faction.id));
+  document.getElementById("btnSwitchFaction").addEventListener("click", openFactionSelect);
+
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    if (mode === "title") {
+      if (k === "arrowleft" || k === "a") {
+        hoveredSide = "sunforged";
+        updateSplitHighlight();
+        AudioSFX.click();
+      } else if (k === "arrowright" || k === "d") {
+        hoveredSide = "ashbound";
+        updateSplitHighlight();
+        AudioSFX.click();
+      } else if (k === "enter") {
+        openStory(hoveredSide);
+      }
+      return;
+    }
+    if (mode === "story") {
+      if (k === " ") {
+        e.preventDefault();
+        toggleCutscenePause();
+      } else if (k === "escape") {
+        document.getElementById("btnStorySkip").click();
+      }
+      return;
+    }
+    if (k === "escape") {
+      closeModals();
+      return;
+    }
+    if (mode !== "play" || !faction) return;
+    if (k === "f") {
+      if (nearChest && villageState && !villageState.chest.opened) {
+        villageState.chest.opened = true;
+        player.gold += 50;
+        AudioSFX.coin();
+        spawnParticles(villageState.chest.x, villageState.chest.y, "#ffd65c", 22, 180, 0.55);
+        addFloater(villageState.chest.x, villageState.chest.y - 26, "+50g", "#ffd966", 18);
+        toast("Opened Supply Chest! +50g — Visit the Trainer to learn a new ability!");
+        updateHUD();
+      } else if (nearElder && villageState) {
+        AudioSFX.click();
+        toast(`${villageState.elder.name}: "${villageState.elder.quote}"`);
+      } else if (nearTrainer || hasTrainableAbility()) {
+        openTrainer();
+      } else {
+        toast(`Walk to ${faction.trainer.name} to train abilities!`);
+      }
+    } else if (k === "k") {
+      openSpellbook();
+    } else {
+      const ab = faction.abilities.find((a) => a.key.toLowerCase() === k);
+      if (ab) castAbility(ab.id);
+    }
+  });
+  window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+
+  canvas.addEventListener("mousemove", (e) => {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+  });
+  canvas.addEventListener("mousedown", () => {
+    AudioSFX.unlock();
+    mouseDown = true;
+  });
+  window.addEventListener("mouseup", () => { mouseDown = false; });
+
+  requestAnimationFrame(loop);
+})();

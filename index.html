@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shattered Crowns — Sunforged vs Ashbound</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- LIVE SPLIT-SCREEN TITLE & CIVILISATION CHOOSER -->
+    <div id="titleScreen" class="split-overlay active">
+      <div class="split-header">
+        <h1 class="split-title">
+          <span class="title-sun">SUNFORGED</span>
+          <span class="title-sep">VS</span>
+          <span class="title-ash">ASHBOUND</span>
+        </h1>
+        <div class="split-pill">CHOOSE YOUR CIVILISATION</div>
+      </div>
+
+      <div class="split-zones">
+        <div class="split-side left" data-side="sunforged">
+          <div class="split-side-info">
+            <h2 class="side-name sun">SUNFORGED</h2>
+            <div class="side-kingdom">Dawnspire <span>/</span> King Aurelian</div>
+            <div class="side-oath">Avenge Aurelian. Defeat Vaelgor.</div>
+            <button class="btn btn-sun split-btn" data-pick="sunforged">Choose SUNFORGED</button>
+          </div>
+        </div>
+        <div class="split-side right" data-side="ashbound">
+          <div class="split-side-info">
+            <h2 class="side-name ash">ASHBOUND</h2>
+            <div class="side-kingdom">Emberfall <span>/</span> King Vaelgor</div>
+            <div class="side-oath">Avenge Vaelgor. Defeat Aurelian.</div>
+            <button class="btn btn-ash split-btn" data-pick="ashbound">Choose ASHBOUND</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="split-footer">
+        <button id="btnToggleMusic" class="footer-link">🔊 Music On</button>
+        <span class="footer-dot">•</span>
+        <button id="btnStartStory" class="footer-link">📖 Watch Story Intro</button>
+        <span class="footer-dot">•</span>
+        <span>← / → Arrow keys to choose</span>
+        <span class="footer-dot">•</span>
+        <span>Enter to begin</span>
+        <span class="footer-dot">•</span>
+        <span>F Ability Trainer in-game</span>
+      </div>
+    </div>
+
+    <!-- FULL-SCREEN CINEMATIC CUTSCENE HUD (top-left Pause, top-right Skip) -->
+    <div id="storyOverlay" class="cutscene-hud">
+      <button id="btnCutscenePause" class="cutscene-pill left">Pause <kbd>Space</kbd></button>
+      <button id="btnStorySkip" class="cutscene-pill right">Skip <kbd>Esc</kbd></button>
+    </div>
+
+    <!-- PROLOGUE BANNER -->
+    <div id="prologueBanner" class="banner hidden">
+      <div class="banner-title" id="prologueTitle">Prologue: The Broken Bridge</div>
+      <div class="banner-sub" id="prologueSub">Defeat the enemy vanguard and witness the twin kings fall.</div>
+    </div>
+
+    <!-- FACTION CHOICE SCREEN -->
+    <div id="factionOverlay" class="overlay">
+      <div class="faction-wrap">
+        <h2 class="section-title">Swear Your Vengeance</h2>
+        <p class="section-sub">Both kingdoms lost their king on the same night. Which crown will you avenge?</p>
+        <div class="faction-grid">
+          <div class="faction-card sunforged" data-faction="sunforged">
+            <div class="faction-crest">☀</div>
+            <h3>Sunforged Knights</h3>
+            <div class="faction-fallen">Avenging <strong>King Aurelian</strong></div>
+            <p>Golden radiant knights of the Dawnspire. Strike with solar cleaves, protective wards, and beams of pure sunlight.</p>
+            <ul class="faction-perks">
+              <li>Balanced offense &amp; healing wards</li>
+              <li>Trainer: <strong>Master Halden</strong></li>
+              <li>Rival Boss: <strong>General Malkor</strong></li>
+            </ul>
+            <button class="btn btn-sun" data-pick="sunforged">Fight for the Sunforged</button>
+          </div>
+          <div class="faction-card ashbound" data-faction="ashbound">
+            <div class="faction-crest">🔥</div>
+            <h3>Ashbound Clan</h3>
+            <div class="faction-fallen">Avenging <strong>King Vaelgor</strong></div>
+            <p>Obsidian warriors of Emberfall Citadel. Unleash volcanic slashes, flame totems, and shattering magma eruptions.</p>
+            <ul class="faction-perks">
+              <li>High burst damage &amp; area control</li>
+              <li>Trainer: <strong>Warden Korr</strong></li>
+              <li>Rival Boss: <strong>Commander Seraphis</strong></li>
+            </ul>
+            <button class="btn btn-ash" data-pick="ashbound">Fight for the Ashbound</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- IN-GAME HUD -->
+    <div id="hud" class="hidden">
+      <!-- Top-Left Player Frame -->
+      <div class="player-frame">
+        <div class="portrait" id="hudPortrait">☀</div>
+        <div class="player-info">
+          <div class="player-name-row">
+            <span id="hudName">Dawn Champion</span>
+            <span class="lvl-badge">Lv <span id="hudLevel">1</span></span>
+          </div>
+          <div class="bar hp-bar">
+            <div class="bar-fill" id="hpFill"></div>
+            <span class="bar-text" id="hpText">120 / 120</span>
+          </div>
+          <div class="bar energy-bar">
+            <div class="bar-fill" id="energyFill"></div>
+            <span class="bar-text" id="energyText">100 / 100</span>
+          </div>
+          <div class="bar xp-bar">
+            <div class="bar-fill" id="xpFill"></div>
+            <span class="bar-text" id="xpText">XP 0 / 60</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Right Quest & Gold -->
+      <div class="quest-panel">
+        <div class="stage-row">
+          <span id="hudStage">Stage 1: Dawnspire Outpost</span>
+          <span class="gold-pill">● <span id="hudGold">45</span>g</span>
+        </div>
+        <div class="quest-title" id="hudQuestTitle">Seek the Trainer &amp; Clear the Scouts</div>
+        <div class="quest-desc" id="hudQuestDesc">Defeat 5 Ashbound Raiders</div>
+        <div class="quest-actions">
+          <button id="btnOpenTrainer" class="mini-btn trainer-btn hidden">📖 Train Abilities (F)</button>
+          <button id="btnOpenSpellbook" class="mini-btn">Spellbook (K)</button>
+          <button id="btnNextStage" class="mini-btn next-btn hidden">Advance ➔</button>
+        </div>
+      </div>
+
+      <!-- Center Top Boss Bar -->
+      <div id="bossBarWrap" class="boss-bar-wrap hidden">
+        <div class="boss-name" id="bossName">General Malkor</div>
+        <div class="bar boss-hp-bar">
+          <div class="bar-fill" id="bossHpFill"></div>
+          <span class="bar-text" id="bossHpText"></span>
+        </div>
+      </div>
+
+      <!-- Bottom Action Bar -->
+      <div class="action-bar-wrap">
+        <div id="actionBar" class="action-bar"></div>
+      </div>
+
+      <!-- Floating Prompt -->
+      <div id="interactPrompt" class="interact-prompt hidden">Press <strong>F</strong> to speak with Trainer</div>
+
+      <!-- Toast Notifications -->
+      <div id="toastArea" class="toast-area"></div>
+    </div>
+
+    <!-- TRAINER MODAL (WoW Style) -->
+    <div id="trainerOverlay" class="overlay">
+      <div class="modal-card trainer-modal">
+        <div class="modal-header">
+          <div>
+            <div class="modal-kicker" id="trainerTitle">Class Ability Trainer</div>
+            <h2 id="trainerName">Master Halden</h2>
+          </div>
+          <div class="modal-header-right">
+            <span class="gold-pill big">● <span id="trainerGold">0</span>g</span>
+            <button id="btnCloseTrainer" class="close-btn">✕</button>
+          </div>
+        </div>
+        <p class="trainer-quote" id="trainerQuote">"Gold buys steel, champion, but discipline sharpens the light."</p>
+        <div id="trainerList" class="trainer-list"></div>
+      </div>
+    </div>
+
+    <!-- SPELLBOOK MODAL -->
+    <div id="spellbookOverlay" class="overlay">
+      <div class="modal-card spellbook-modal">
+        <div class="modal-header">
+          <div>
+            <div class="modal-kicker">Champion Abilities</div>
+            <h2 id="spellbookTitle">Spellbook</h2>
+          </div>
+          <button id="btnCloseSpellbook" class="close-btn">✕</button>
+        </div>
+        <div id="spellbookList" class="trainer-list"></div>
+      </div>
+    </div>
+
+    <!-- VICTORY / DEFEAT OVERLAY -->
+    <div id="endOverlay" class="overlay">
+      <div class="title-card end-card">
+        <div class="emblem sun" id="endEmblem">👑</div>
+        <h2 class="game-title" id="endTitle">Vengeance Claimed</h2>
+        <p class="game-subtitle" id="endSubtitle"></p>
+        <div class="end-stats" id="endStats"></div>
+        <div class="title-actions">
+          <button id="btnRetry" class="btn btn-gold">Play Again</button>
+          <button id="btnSwitchFaction" class="btn btn-ghost">Switch Faction</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/title_scene.js"></script>
+  <script src="js/cutscene.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
