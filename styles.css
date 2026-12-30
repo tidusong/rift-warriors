@@ -2284,3 +2284,74 @@ html, body {
   color: #9aa5c2;
   white-space: nowrap;
 }
+
+/* FORCED UPDATE WARNING BANNER */
+.update-banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(620px, 94vw);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 13px 18px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(112, 22, 22, 0.97), rgba(58, 12, 14, 0.98));
+  border: 2.5px solid #ffd166;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.85), 0 0 28px rgba(255, 80, 60, 0.45);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  z-index: 100;
+  animation: updatePulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes updatePulse {
+  from { box-shadow: 0 18px 48px rgba(0, 0, 0, 0.85), 0 0 16px rgba(255, 80, 60, 0.35); }
+  to { box-shadow: 0 18px 48px rgba(0, 0, 0, 0.85), 0 0 34px rgba(255, 209, 102, 0.65); }
+}
+
+.update-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.update-warn-icon {
+  font-size: 26px;
+}
+
+.update-banner-title {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  color: #ffe28a;
+}
+
+.update-banner-sub {
+  font-size: 13px;
+  color: #ffece8;
+}
+
+.update-banner-sub strong {
+  font-size: 16px;
+  color: #ffd166;
+}
+
+.update-now-btn {
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1.5px solid #fff0b8;
+  background: linear-gradient(180deg, #ffdf73, #d48c1c);
+  color: #261404;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.update-now-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}

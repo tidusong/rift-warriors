@@ -939,7 +939,7 @@
       if (sc.boss || isRaidMode) {
         // Pure 1v1 Boss Duel: ONLY yourself and the Boss!
         const dc = getDiffCfg();
-        const bHp = Math.round(exp.bossHp * dc.hpMul * (isRaidMode ? 0.9 : 1));
+        const bHp = Math.round(exp.bossHp * 1.35 * dc.hpMul * (isRaidMode ? 0.9 : 1));
         const bName = isSun ? exp.guardian : (exp.guardianAsh || exp.guardian);
         enemies.push({
           isBoss: true,
@@ -952,7 +952,7 @@
           hp: bHp,
           maxHp: bHp,
           speed: sc.boss ? sc.boss.speed : 116,
-          dmg: Math.round(exp.bossDmg * dc.dmgMul),
+          dmg: Math.round(exp.bossDmg * 1.25 * dc.dmgMul),
           color: exp.bossColor,
           atkCd: 0.9,
           specialCd: 2.8,
@@ -995,7 +995,7 @@
       { archetype: "Archer",     ability: "archer", hpMul: 0.85, spdMul: 0.96, dmgMul: 0.82, r: 16 }
     ];
     const kind = pool[Math.floor(Math.random() * pool.length)];
-    const hp = Math.round((elite ? 95 : 58) * scale * kind.hpMul * dc.hpMul);
+    const hp = Math.round((elite ? 95 : 58) * 1.35 * scale * kind.hpMul * dc.hpMul);
     enemies.push({
       isBoss: false,
       name: `${sc.enemyLabel} (${kind.archetype})`,
@@ -1006,7 +1006,7 @@
       hp,
       maxHp: hp,
       speed: (elite ? 98 : 88 + Math.random() * 14) * kind.spdMul,
-      dmg: Math.round((elite ? 14 : 9) * scale * kind.dmgMul * dc.dmgMul),
+      dmg: Math.round((elite ? 14 : 9) * 1.25 * scale * kind.dmgMul * dc.dmgMul),
       color: sc.enemyColor,
       atkCd: 0.6 + Math.random() * 0.5,
       specialCd: 1.8 + Math.random() * 1.6,
@@ -3171,6 +3171,73 @@
   applySettings();
   if (getSavedData()) {
     loadGame();
+  }
+
+  // AUTO-UPDATE WATCHER (checks /version.json every 30s + on tab focus, 10s warning countdown, auto-save at 1s left, force reload!)
+  let currentBuildVersion = null;
+  let updateCountdownTimer = null;
+  let updateTargetVersion = null;
+
+  function forceSaveAndReload() {
+    try { if (faction) saveGame(false); } catch (_) {}
+    try {
+      const base = window.location.pathname || "/";
+      window.location.href = `${base}?v=${encodeURIComponent(updateTargetVersion || Date.now())}`;
+    } catch (_) {
+      window.location.reload();
+    }
+  }
+
+  function startUpdateCountdown(newVersion) {
+    if (updateCountdownTimer) return;
+    updateTargetVersion = newVersion;
+    let secs = 10;
+    const banner = document.getElementById("updateBanner");
+    const sub = document.getElementById("updateBannerSub");
+    const cdEl = document.getElementById("updateCountdown");
+    if (banner && banner.classList) banner.classList.remove("hidden");
+    if (cdEl) cdEl.textContent = String(secs);
+    const btnNow = document.getElementById("btnUpdateNow");
+    if (btnNow && btnNow.addEventListener) {
+      btnNow.addEventListener("click", () => {
+        if (updateCountdownTimer) clearInterval(updateCountdownTimer);
+        forceSaveAndReload();
+      }, { once: true });
+    }
+    updateCountdownTimer = setInterval(() => {
+      secs--;
+      if (secs === 1) {
+        try { if (faction) saveGame(false); } catch (_) {}
+        if (sub) sub.innerHTML = `✅ Game saved! Reloading in <strong>1</strong>s...`;
+      } else if (secs > 1) {
+        if (cdEl) cdEl.textContent = String(secs);
+      } else {
+        clearInterval(updateCountdownTimer);
+        forceSaveAndReload();
+      }
+    }, 1000);
+  }
+
+  async function checkAppVersion() {
+    if (typeof fetch === "undefined" || updateCountdownTimer) return;
+    try {
+      const res = await fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !data.version) return;
+      if (!currentBuildVersion) {
+        currentBuildVersion = data.version;
+      } else if (data.version !== currentBuildVersion) {
+        startUpdateCountdown(data.version);
+      }
+    } catch (_) {}
+  }
+  checkAppVersion();
+  setInterval(checkAppVersion, 30000);
+  if (typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkAppVersion();
+    });
   }
 
   // Pause & Settings Menu event listeners

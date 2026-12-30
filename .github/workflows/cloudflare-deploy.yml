@@ -53,6 +53,7 @@ jobs:
           mkdir -p dist
           cp index.html styles.css dist/
           cp -r js assets dist/
+          printf '{"version":"%s"}\n' "${{ github.sha }}" > dist/version.json
 
       - name: Determine deployment branch
         id: branch

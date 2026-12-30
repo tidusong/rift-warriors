@@ -1390,6 +1390,18 @@ const WorldArt = (() => {
   // =========================================================================
   // UPGRADED "WOW" THEMED DUNGEON ARENA (Light shafts, rune mosaic, masonry, waterfalls & braziers)
   // =========================================================================
+  const arenaImgs = {};
+  function getArenaImg(expId) {
+    if (!expId || typeof Image === "undefined") return null;
+    if (!arenaImgs[expId]) {
+      const img = new Image();
+      img.src = `assets/arenas/${expId}.jpg`;
+      arenaImgs[expId] = img;
+    }
+    const img = arenaImgs[expId];
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
   function drawDungeonArena(ctx, world, expCfg, factionId, time) {
     const th = (expCfg && expCfg.theme) || {
       floor: "#4e6141", floorAlt: "#455639", wall: "#2e2c26",
@@ -1400,6 +1412,66 @@ const WorldArt = (() => {
     const h = world.height;
     const ax = w / 2;
     const cy = h / 2 + 24;
+
+    const bgImg = getArenaImg(expCfg && expCfg.id);
+    if (bgImg) {
+      // Full-screen cover crop of the illustrated dungeon battleground artwork
+      const iw = bgImg.naturalWidth;
+      const ih = bgImg.naturalHeight;
+      const scale = Math.max(w / iw, h / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      ctx.drawImage(bgImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
+
+      // Subtle atmospheric center glow + soft combat-readability vignette
+      const vig = ctx.createRadialGradient(ax, cy, Math.min(w, h) * 0.22, ax, cy, Math.max(w, h) * 0.65);
+      vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+      vig.addColorStop(1, "rgba(8, 6, 14, 0.36)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+
+      // Volumetric shimmering light shaft from the north archway
+      ctx.save();
+      const shaft = ctx.createLinearGradient(ax, 40, ax, h * 0.65);
+      shaft.addColorStop(0, th.glow);
+      shaft.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.globalAlpha = 0.10 + Math.sin(time * 1.8) * 0.03;
+      ctx.fillStyle = shaft;
+      ctx.beginPath();
+      ctx.moveTo(ax - 75, 20);
+      ctx.lineTo(ax + 75, 20);
+      ctx.lineTo(ax + 240, h * 0.72);
+      ctx.lineTo(ax - 240, h * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Animated subtle floating combat rune ring
+      const medR = Math.min(185, Math.min(w, h) * 0.25);
+      ctx.save();
+      ctx.translate(ax, cy);
+      ctx.strokeStyle = th.accent;
+      ctx.globalAlpha = 0.16 + Math.sin(time * 2.2) * 0.06;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([14, 12]);
+      ctx.lineDashOffset = -time * 16;
+      ctx.beginPath(); ctx.arc(0, 0, medR, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Drifting glowing embers / spores / storm motes
+      for (let i = 0; i < 28; i++) {
+        const sx = 60 + ((rngHash(i * 13 + 3) * (w - 120) + time * (12 + (i % 4) * 4)) % (w - 120));
+        const sy = 90 + ((rngHash(i * 13 + 5) * (h - 140) - time * (8 + (i % 3) * 4) + h * 4) % (h - 140));
+        ctx.fillStyle = i % 2 === 0 ? th.glow : th.accent;
+        ctx.globalAlpha = 0.34 + Math.sin(time * 3.8 + i) * 0.22;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.2 + (i % 3) * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      return;
+    }
 
     // 1. Rich cave/courtyard floor base with radial depth glow from center clearing
     ctx.fillStyle = th.floor;

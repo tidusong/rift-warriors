@@ -590,6 +590,20 @@
       </div>
     </div>
 
+    <!-- LIVE UPDATE WARNING BANNER (10s forced reload with auto-save) -->
+    <div id="updateBanner" class="update-banner hidden" role="alert">
+      <div class="update-banner-left">
+        <span class="update-warn-icon">⚠️</span>
+        <div>
+          <div class="update-banner-title">NEW UPDATE LIVE — OUTDATED VERSION</div>
+          <div class="update-banner-sub" id="updateBannerSub">
+            Saving your game &amp; reloading in <strong id="updateCountdown">10</strong>s...
+          </div>
+        </div>
+      </div>
+      <button id="btnUpdateNow" class="update-now-btn">Save &amp; Reload Now</button>
+    </div>
+
     <!-- VICTORY / DEFEAT OVERLAY -->
     <div id="endOverlay" class="overlay">
       <div class="title-card end-card">
