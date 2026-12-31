@@ -17,6 +17,12 @@ const EXPEDITIONS = [
     bossDmg: 22,
     bossColor: "#ff552b",
     lore: "Ancient woodland ruins overgrown with glowing moss and sunbeams. Clear both ambush waves, leap the canopy parkour, and defeat the Guardian.",
+    enemies: [
+      { archetype: "Charger",    ability: "dash",   name: "Briar Stalker", color: "#4fa84d", hpMul: 0.95, spdMul: 1.08, dmgMul: 1.05, r: 17 },
+      { archetype: "Mage",       ability: "ranged", name: "Thorn Druid",   color: "#7fd15e", hpMul: 0.85, spdMul: 0.90, dmgMul: 1.00, r: 16 },
+      { archetype: "Brute",      ability: "slam",   name: "Bark Golem",    color: "#6e5438", hpMul: 1.40, spdMul: 0.78, dmgMul: 1.18, r: 22 },
+      { archetype: "Archer",     ability: "archer", name: "Moss Archer",   color: "#3e8e5c", hpMul: 0.85, spdMul: 0.98, dmgMul: 0.88, r: 16 }
+    ],
     theme: {
       floor: "#4e6141",
       floorAlt: "#455639",
@@ -40,6 +46,12 @@ const EXPEDITIONS = [
     bossDmg: 26,
     bossColor: "#b86eff",
     lore: "Deep amethyst caverns where glowing crystal pillars and cerulean waterfalls echo every footstep. Watch for armed floor spike traps!",
+    enemies: [
+      { archetype: "Charger",    ability: "dash",   name: "Shard Charger",   color: "#a86eff", hpMul: 1.00, spdMul: 1.12, dmgMul: 1.08, r: 17 },
+      { archetype: "Mage",       ability: "ranged", name: "Amethyst Weaver", color: "#d296ff", hpMul: 0.88, spdMul: 0.92, dmgMul: 1.05, r: 16 },
+      { archetype: "Brute",      ability: "slam",   name: "Crystal Brute",   color: "#5ee0ff", hpMul: 1.42, spdMul: 0.82, dmgMul: 1.20, r: 22 },
+      { archetype: "Warlock",    ability: "healer", name: "Echo Sentinel",   color: "#7f59d9", hpMul: 0.95, spdMul: 0.88, dmgMul: 0.92, r: 17 }
+    ],
     theme: {
       floor: "#4a4361",
       floorAlt: "#403956",
@@ -63,6 +75,12 @@ const EXPEDITIONS = [
     bossDmg: 30,
     bossColor: "#ff6629",
     lore: "Scorching basalt tunnels lit by rivers of magma and iron braziers. Brave the mines and claim the tyrant's ember core.",
+    enemies: [
+      { archetype: "Charger",    ability: "dash",   name: "Magma Hound",   color: "#ff5a1f", hpMul: 0.98, spdMul: 1.16, dmgMul: 1.12, r: 17 },
+      { archetype: "Brute",      ability: "slam",   name: "Cinder Brute",  color: "#b8341c", hpMul: 1.48, spdMul: 0.80, dmgMul: 1.24, r: 22 },
+      { archetype: "Warlock",    ability: "healer", name: "Slag Warlock",  color: "#ff9c38", hpMul: 0.92, spdMul: 0.88, dmgMul: 1.00, r: 17 },
+      { archetype: "Skirmisher", ability: "rapid",  name: "Iron Pickman",  color: "#806e68", hpMul: 0.96, spdMul: 1.22, dmgMul: 0.98, r: 17 }
+    ],
     theme: {
       floor: "#4a3833",
       floorAlt: "#3f2f2b",
@@ -86,6 +104,12 @@ const EXPEDITIONS = [
     bossDmg: 34,
     bossColor: "#63c8ff",
     lore: "Shattered marble halls suspended among crackling clouds. Outmaneuver fast skirmishers and weather the Warden's lightning shockwaves.",
+    enemies: [
+      { archetype: "Skirmisher", ability: "rapid",  name: "Gale Skirmisher", color: "#5ec8ff", hpMul: 0.95, spdMul: 1.30, dmgMul: 1.00, r: 16 },
+      { archetype: "Archer",     ability: "archer", name: "Tempest Archer",  color: "#a3e8ff", hpMul: 0.88, spdMul: 1.02, dmgMul: 1.02, r: 16 },
+      { archetype: "Brute",      ability: "slam",   name: "Cloud Golem",     color: "#8fa7c2", hpMul: 1.44, spdMul: 0.85, dmgMul: 1.22, r: 22 },
+      { archetype: "Mage",       ability: "ranged", name: "Storm Caller",    color: "#fff08a", hpMul: 0.86, spdMul: 0.96, dmgMul: 1.10, r: 16 }
+    ],
     theme: {
       floor: "#4b596e",
       floorAlt: "#414e61",
@@ -109,6 +133,12 @@ const EXPEDITIONS = [
     bossDmg: 38,
     bossColor: "#ffd24d",
     lore: "The grand gilded courtyard where both empires' fate will be decided. Vanquish the Sovereign to end the war forever!",
+    enemies: [
+      { archetype: "Charger",    ability: "dash",   name: "Gilded Lancer",  color: "#f5c84c", hpMul: 1.06, spdMul: 1.18, dmgMul: 1.15, r: 18 },
+      { archetype: "Skirmisher", ability: "rapid",  name: "Crimson Guard",  color: "#c92e36", hpMul: 1.00, spdMul: 1.26, dmgMul: 1.08, r: 17 },
+      { archetype: "Warlock",    ability: "healer", name: "Royal Warlock",  color: "#e0b3ff", hpMul: 0.98, spdMul: 0.92, dmgMul: 1.05, r: 17 },
+      { archetype: "Brute",      ability: "slam",   name: "Crown Brute",    color: "#9e7331", hpMul: 1.54, spdMul: 0.84, dmgMul: 1.28, r: 23 }
+    ],
     theme: {
       floor: "#594842",
       floorAlt: "#4c3d37",

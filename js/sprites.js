@@ -1199,11 +1199,61 @@ const CartoonSprites = (() => {
     const auraCol = e.color || (bossIsAsh ? "#ff5c2b" : "#ffd65c");
     ctx.save();
     ctx.strokeStyle = auraCol;
-    ctx.globalAlpha = 0.6;
+    ctx.globalAlpha = 0.65;
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.ellipse(x, y + 26, 36 + Math.sin(time * 4) * 3, 15, 0, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Unique per-dungeon Boss silhouette accents!
+    if (e.bossId === "prism_caverns") {
+      // Orbiting amethyst prism shards
+      for (let i = 0; i < 4; i++) {
+        const a = time * 2.4 + (i * Math.PI) / 2;
+        const ox = x + Math.cos(a) * 44;
+        const oy = y - 6 + Math.sin(a) * 18;
+        ctx.fillStyle = "#c88aff";
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy - 10);
+        ctx.lineTo(ox + 6, oy);
+        ctx.lineTo(ox, oy + 10);
+        ctx.lineTo(ox - 6, oy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (e.bossId === "cinder_mines") {
+      // Molten forge furnace glow behind colossus
+      ctx.fillStyle = "rgba(255, 95, 25, 0.25)";
+      ctx.beginPath(); ctx.arc(x, y - 6, 48 + Math.sin(time * 6) * 4, 0, Math.PI * 2); ctx.fill();
+    } else if (e.bossId === "skyfall_ruins") {
+      // Crackling celestial lightning halo
+      ctx.strokeStyle = "#8cecff";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -time * 28;
+      ctx.beginPath(); ctx.arc(x, y - 34, 24, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (e.bossId === "royal_citadel") {
+      // Floating shattered golden Sovereign crown!
+      const cy = y - 48 + Math.sin(time * 3.5) * 4;
+      ctx.fillStyle = "#ffd95c";
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x - 16, cy + 8);
+      ctx.lineTo(x - 12, cy - 8);
+      ctx.lineTo(x - 3, cy + 1);
+      ctx.lineTo(x, cy - 14);
+      ctx.lineTo(x + 4, cy + 1);
+      ctx.lineTo(x + 12, cy - 8);
+      ctx.lineTo(x + 16, cy + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
 
     drawShadow(ctx, x, y + 27, 29, 12, 0.45);

@@ -16,6 +16,13 @@ function json(data, status = 200) {
 async function ensureTables(db) {
   await db.batch([
     db.prepare(
+      `CREATE TABLE IF NOT EXISTS page_views (
+        id TEXT PRIMARY KEY,
+        views INTEGER DEFAULT 0,
+        updated_ts INTEGER NOT NULL
+      )`
+    ),
+    db.prepare(
       `CREATE TABLE IF NOT EXISTS announcements (
         id TEXT PRIMARY KEY,
         text TEXT NOT NULL,
@@ -58,6 +65,18 @@ export async function onRequestPost({ request, env }) {
     if (!env.DB) return json({ error: "D1 not bound" }, 503);
     await ensureTables(env.DB);
     const body = await request.json();
+    if (body && body.action === "pageview") {
+      const now = Date.now();
+      await env.DB.prepare(
+        `INSERT INTO page_views (id, views, updated_ts)
+         VALUES ('total', 1, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           views = page_views.views + 1,
+           updated_ts = excluded.updated_ts`
+      ).bind(now).run();
+      const row = await env.DB.prepare(`SELECT views FROM page_views WHERE id = 'total'`).first();
+      return json({ ok: true, views: row ? Number(row.views) : 1 });
+    }
     if (body && body.action === "broadcast") {
       const pass = request.headers.get("x-admin-pass") || "";
       if (pass !== ADMIN_PASS) return json({ error: "Unauthorized" }, 401);
@@ -163,7 +182,7 @@ export async function onRequestGet({ request, env }) {
     await ensureTables(env.DB);
     const cutoff = Date.now() - 60000;
 
-    const [liveRes, histRes] = await Promise.all([
+    const [liveRes, histRes, pvRow] = await Promise.all([
       env.DB.prepare(
         `SELECT client_id, username, faction, level, location, last_seen
          FROM presence
@@ -176,13 +195,15 @@ export async function onRequestGet({ request, env }) {
          FROM player_history
          ORDER BY joined_ts DESC
          LIMIT 50`
-      ).all()
+      ).all(),
+      env.DB.prepare(`SELECT views FROM page_views WHERE id = 'total'`).first()
     ]);
 
     const livePlayers = liveRes.results || [];
     const history = histRes.results || [];
     return json({
       liveCount: livePlayers.length,
+      totalViews: pvRow ? Number(pvRow.views) : 0,
       livePlayers,
       history,
       serverTs: Date.now()

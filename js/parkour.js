@@ -29,6 +29,13 @@ const Parkour = (() => {
   let onFail = null;
   let onCoin = null;
   let onSlimeStomp = null;
+  let onRelic = null;
+  let onLifeLost = null;
+  let relic = null;
+  let wantRelic = false;
+  let lives = 2;
+  let spawnX = 110;
+  let spawnY = 360;
 
   let p = null;
   let camX = 0;
@@ -127,8 +134,11 @@ const Parkour = (() => {
       grounded: false,
       coyote: 0
     };
+    spawnX = 110;
+    spawnY = baseY - 40;
     camX = 0;
     particles = [];
+    relic = wantRelic ? { x: idx === 0 ? 1180 : 1555, y: baseY - 195, taken: false } : null;
   }
 
   function start(idx, fId, vw, vh, cbComplete, cbFail, opts = {}) {
@@ -140,6 +150,10 @@ const Parkour = (() => {
     onFail = cbFail;
     onCoin = opts.onCoin || null;
     onSlimeStomp = opts.onSlimeStomp || null;
+    onRelic = opts.onRelic || null;
+    onLifeLost = opts.onLifeLost || null;
+    wantRelic = !!opts.wantRelic;
+    lives = 2;
     buildCourse(idx, vw, vh);
     active = true;
     time = 0;
@@ -235,6 +249,13 @@ const Parkour = (() => {
         if (onCoin) onCoin(5);
       }
     }
+    // Glowing Quest Relic (for the Village Lost Relic Collector!)
+    if (relic && !relic.taken && Math.hypot(p.x - relic.x, (p.y - 12) - relic.y) < 38) {
+      relic.taken = true;
+      if (typeof AudioSFX !== "undefined") AudioSFX.levelUp();
+      spawnSplash(relic.x, relic.y, "#7cf8ff", 22);
+      if (onRelic) onRelic();
+    }
 
     // Slime stomp / side hit
     for (const s of slimes) {
@@ -295,6 +316,18 @@ const Parkour = (() => {
   }
 
   function failRun(msg) {
+    if (lives > 1) {
+      lives--;
+      p.x = spawnX;
+      p.y = spawnY;
+      p.vx = 0;
+      p.vy = 0;
+      camX = 0;
+      if (typeof AudioSFX !== "undefined") AudioSFX.crit();
+      spawnSplash(spawnX, spawnY, "#ff7766", 18);
+      if (onLifeLost) onLifeLost(lives);
+      return;
+    }
     active = false;
     if (typeof AudioSFX !== "undefined") AudioSFX.crit();
     if (onFail) onFail(msg);
@@ -378,6 +411,28 @@ const Parkour = (() => {
       ctx.arc(c.x, c.y + bob, 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    }
+
+    // Glowing Quest Relic
+    if (relic && !relic.taken) {
+      const bob = Math.sin(time * 4) * 7;
+      ctx.save();
+      ctx.shadowColor = "#6efaff";
+      ctx.shadowBlur = 22 + Math.sin(time * 6) * 6;
+      ctx.translate(relic.x, relic.y + bob);
+      ctx.rotate(Math.sin(time * 2.5) * 0.2);
+      ctx.fillStyle = "#7cf8ff";
+      ctx.strokeStyle = "#fff8d6";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.lineTo(13, 0);
+      ctx.lineTo(0, 18);
+      ctx.lineTo(-13, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Spring bounce pads
@@ -513,6 +568,21 @@ const Parkour = (() => {
     ctx.fillRect(bx + 26, 62, bw - 52, 5);
     ctx.fillStyle = th.accent;
     ctx.fillRect(bx + 26, 62, (bw - 52) * prog, 5);
+    ctx.restore();
+
+    // Screen-space 2D Parkour Lives Indicator (current + backup life!)
+    ctx.save();
+    ctx.fillStyle = "rgba(14, 16, 28, 0.84)";
+    ctx.strokeStyle = "#d4ad55";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(vw / 2 - 74, 16, 148, 36, 18);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = "bold 16px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fff3d1";
+    ctx.fillText(`Lives: ${lives >= 1 ? "❤️" : "🖤"} ${lives >= 2 ? "❤️" : "🖤"}`, vw / 2, 40);
     ctx.restore();
   }
 

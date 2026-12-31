@@ -815,6 +815,8 @@
       const data = await res.json();
       const now = data.serverTs || Date.now();
       if (countEl) countEl.textContent = String(data.liveCount || 0);
+      const viewsEl = document.getElementById("adminTotalViews");
+      if (viewsEl) viewsEl.textContent = String(data.totalViews || 0);
       if (updEl) updEl.textContent = `Updated ${new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
 
       const live = data.livePlayers || [];
@@ -954,7 +956,8 @@
         villagers: [
           { x: 885, y: 360, range: 40, speed: 0.65, phase: 0.2, role: "blacksmith", tunic: faction.id === "sunforged" ? "#4e73a3" : "#7a4438", name: "Blacksmith" },
           { x: 895, y: 605, range: 48, speed: 0.6, phase: 1.9, role: "innkeeper", tunic: faction.id === "sunforged" ? "#5d9448" : "#614861", name: "Innkeeper" },
-          { x: 1210, y: 445, range: 44, speed: 0.85, phase: 3.1, role: "scout", tunic: faction.id === "sunforged" ? "#a86b3a" : "#8a5230", name: "Scout" }
+          { x: 1210, y: 445, range: 44, speed: 0.85, phase: 3.1, role: "scout", tunic: faction.id === "sunforged" ? "#a86b3a" : "#8a5230", name: "Scout" },
+          { x: 525, y: 495, range: 30, speed: 0.55, phase: 0.8, role: "relic_keeper", tunic: "#2e8b99", name: "Relic Collector" }
         ]
       };
       // Spawn an attackable Cartoon Straw Training Dummy in the Smithy yard!
@@ -1053,19 +1056,20 @@
   function spawnEnemy(x, y, sc, elite) {
     const dc = getDiffCfg();
     const scale = 1 + stageIdx * 0.38;
-    const pool = [
-      { archetype: "Charger",    ability: "dash",   hpMul: 0.95, spdMul: 1.05, dmgMul: 1.05, r: 17 },
-      { archetype: "Mage",       ability: "ranged", hpMul: 0.8,  spdMul: 0.88, dmgMul: 0.95, r: 16 },
-      { archetype: "Brute",      ability: "slam",   hpMul: 1.35, spdMul: 0.80, dmgMul: 1.15, r: 20 },
-      { archetype: "Skirmisher", ability: "rapid",  hpMul: 0.9,  spdMul: 1.25, dmgMul: 0.85, r: 16 },
-      { archetype: "Warlock",    ability: "healer", hpMul: 0.9,  spdMul: 0.85, dmgMul: 0.85, r: 17 },
-      { archetype: "Archer",     ability: "archer", hpMul: 0.85, spdMul: 0.96, dmgMul: 0.82, r: 16 }
-    ];
+    const exp = getActiveExp();
+    const pool = (exp && Array.isArray(exp.enemies) && exp.enemies.length > 0)
+      ? exp.enemies
+      : [
+          { archetype: "Charger",    ability: "dash",   name: `${sc.enemyLabel} Charger`,    color: sc.enemyColor, hpMul: 0.95, spdMul: 1.05, dmgMul: 1.05, r: 17 },
+          { archetype: "Mage",       ability: "ranged", name: `${sc.enemyLabel} Mage`,       color: sc.enemyColor, hpMul: 0.8,  spdMul: 0.88, dmgMul: 0.95, r: 16 },
+          { archetype: "Brute",      ability: "slam",   name: `${sc.enemyLabel} Brute`,      color: sc.enemyColor, hpMul: 1.35, spdMul: 0.80, dmgMul: 1.15, r: 20 },
+          { archetype: "Skirmisher", ability: "rapid",  name: `${sc.enemyLabel} Skirmisher`, color: sc.enemyColor, hpMul: 0.9,  spdMul: 1.25, dmgMul: 0.85, r: 16 }
+        ];
     const kind = pool[Math.floor(Math.random() * pool.length)];
     const hp = Math.round((elite ? 95 : 58) * 1.35 * scale * kind.hpMul * dc.hpMul);
     enemies.push({
       isBoss: false,
-      name: `${sc.enemyLabel} (${kind.archetype})`,
+      name: kind.name || `${sc.enemyLabel} (${kind.archetype})`,
       archetype: kind.archetype,
       ability: kind.ability,
       x, y,
@@ -1074,7 +1078,7 @@
       maxHp: hp,
       speed: (elite ? 98 : 88 + Math.random() * 14) * kind.spdMul,
       dmg: Math.round((elite ? 14 : 9) * 1.25 * scale * kind.dmgMul * dc.dmgMul),
-      color: sc.enemyColor,
+      color: kind.color || sc.enemyColor,
       atkCd: 0.6 + Math.random() * 0.5,
       specialCd: 1.8 + Math.random() * 1.6,
       hitFlash: 0
@@ -1432,6 +1436,14 @@
       {
         theme: getActiveExp().theme,
         expId: getActiveExp().id,
+        wantRelic: !!(player.parkourQuestActive && !player.parkourQuestHasRelic && !player.parkourQuestDone),
+        onRelic: () => {
+          player.parkourQuestHasRelic = true;
+          toast("💎 Found the Starlight Relic! Return to the Relic Collector in town!");
+        },
+        onLifeLost: (left) => {
+          toast(`❤️ Backup Life Used! ${left} life left — respawning at start!`);
+        },
         onCoin: (g) => { player.gold += g; },
         onSlimeStomp: () => {
           slimeStomps++;
@@ -1765,6 +1777,57 @@
         <div class="train-action"><span class="req-text">Intel</span></div>
       `;
       list.appendChild(intelRow);
+    } else if (activeNpcRole === "relic_keeper") {
+      kicker.textContent = "2D Parkour Quest";
+      title.textContent = "Relic Collector";
+      quote.textContent = `"My precious Starlight Relic fell high above the 2D dungeon ledges! Bring it back and I'll reward you handsomely."`;
+
+      const row = document.createElement("div");
+      const done = !!player.parkourQuestDone;
+      const hasRelic = !!player.parkourQuestHasRelic;
+      const active = !!player.parkourQuestActive;
+      row.className = "ability-row" + (done ? " maxed" : "");
+      row.innerHTML = `
+        <div class="ability-icon-box">💎</div>
+        <div>
+          <div class="ability-title-row">
+            <span class="ability-name">Retrieve the Starlight Relic</span>
+            <span class="rank-pill">${done ? "Completed" : hasRelic ? "Ready!" : active ? "Active" : "Available"}</span>
+          </div>
+          <div class="ability-desc">Enter any dungeon's <strong>2D Parkour</strong> stage and grab the glowing cyan diamond floating high above the platforms.</div>
+          <div class="ability-stats">Reward: +150g + Guaranteed Rare/Epic Loot Drop!</div>
+        </div>
+        <div class="train-action">
+          ${done ? `<span class="req-text ok">✓ Claimed</span>` : hasRelic ? `<button class="btn btn-gold" style="padding:7px 14px;font-size:12px;">Claim Reward</button>` : active ? `<span class="req-text ok">In Progress</span>` : `<button class="btn btn-gold" style="padding:7px 14px;font-size:12px;">Accept Quest</button>`}
+        </div>
+      `;
+      if (!done && !active) {
+        row.querySelector("button").addEventListener("click", () => {
+          player.parkourQuestActive = true;
+          AudioSFX.train();
+          toast("Quest Accepted! Find the glowing Starlight Relic inside any 2D Parkour run!");
+          renderNpcModal();
+        });
+      } else if (!done && hasRelic) {
+        row.querySelector("button").addEventListener("click", () => {
+          player.parkourQuestDone = true;
+          player.gold += 150;
+          AudioSFX.levelUp();
+          spawnParticles(player.x, player.y, "#7cf8ff", 24, 180, 0.65);
+          if (typeof GameSystems !== "undefined") {
+            const drop = GameSystems.rollLoot("rare");
+            if (drop) {
+              GameSystems.addItem(drop);
+              toast(`Quest Complete! +150g & ${drop.icon} ${drop.name} (${drop.rarity})!`);
+            } else toast("Quest Complete! +150g from the Relic Collector!");
+          } else {
+            toast("Quest Complete! +150g from the Relic Collector!");
+          }
+          renderNpcModal();
+          updateHUD();
+        });
+      }
+      list.appendChild(row);
     }
   }
 
@@ -3408,6 +3471,16 @@
     } catch (_) {}
   }
   checkAppVersion();
+  // Count every page load as a view in D1 (visible in Admin Panel)
+  if (typeof fetch === "function") {
+    try {
+      fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "pageview" })
+      }).catch(() => {});
+    } catch (_) {}
+  }
   setInterval(checkAppVersion, 30000);
   if (typeof document.addEventListener === "function") {
     document.addEventListener("visibilitychange", () => {
