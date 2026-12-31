@@ -2207,6 +2207,18 @@
           if (typeof RiftExtras !== "undefined" && RiftExtras.addShards) RiftExtras.addShards(3);
           const mythic = GameSystems.rollLoot("mythic");
           if (mythic) { GameSystems.addItem(mythic); toast(`🌑 MYTHIC DROP: ${mythic.icon} ${mythic.name} + 3 Mythic Shards!`); }
+          if (typeof VictoryCutscene !== "undefined") {
+            mode = "victory_cutscene";
+            hud.classList.add("hidden");
+            bossBarWrap.classList.add("hidden");
+            VictoryCutscene.start(() => {
+              hud.classList.remove("hidden");
+              mode = "play";
+              returnToVillage();
+              toast("👑 VICTORY! You brought peace to the Shattered Reach — Ascension unlocked!");
+            }, vw, vh);
+            return;
+          }
         } else if (typeof RiftExtras !== "undefined" && RiftExtras.getAscensionTier && RiftExtras.getAscensionTier() > 0) {
           RiftExtras.addShards(1);
         }
@@ -2344,6 +2356,11 @@
 
     if (mode === "story") {
       Cutscene.update(dt);
+      return;
+    }
+
+    if (mode === "victory_cutscene") {
+      if (typeof VictoryCutscene !== "undefined") VictoryCutscene.update(dt);
       return;
     }
 
@@ -2977,6 +2994,11 @@
     ctx.clearRect(0, 0, vw, vh);
     if (mode === "story") {
       Cutscene.render(ctx, vw, vh);
+      return;
+    }
+
+    if (mode === "victory_cutscene") {
+      if (typeof VictoryCutscene !== "undefined") VictoryCutscene.render(ctx, vw, vh);
       return;
     }
     if (mode === "parkour") {
@@ -4195,6 +4217,11 @@
       }
       return;
     }
+    if (mode === "victory_cutscene" && typeof VictoryCutscene !== "undefined") {
+      if (k === "escape") VictoryCutscene.finish();
+      else if (k === " " || k === "arrowright" || k === "enter") { e.preventDefault(); VictoryCutscene.next(); }
+      return;
+    }
     if (mode === "story") {
       if (k === " ") {
         e.preventDefault();
@@ -4336,6 +4363,10 @@
   });
   canvas.addEventListener("mousedown", () => {
     AudioSFX.unlock();
+    if (mode === "victory_cutscene" && typeof VictoryCutscene !== "undefined") {
+      VictoryCutscene.next();
+      return;
+    }
     if (mode === "story") {
       Cutscene.nextPanel();
       return;
