@@ -149,6 +149,38 @@ const EXPEDITIONS = [
       water: "#b8292f",
       crystal: "#ffd24d"
     }
+  },
+  {
+    id: "shattered_eclipse",
+    name: "Shattered Eclipse",
+    nameAsh: "Shattered Eclipse",
+    icon: "🌑",
+    title: "The Fallen King's Echo",
+    guardian: "King Vaelgor's Echo",
+    guardianAsh: "King Aurelian's Echo",
+    wave1Kills: 8,
+    wave2Kills: 11,
+    bossHp: 1650,
+    bossDmg: 46,
+    bossColor: "#ff3366",
+    isFinale: true,
+    lore: "Beyond the Royal Citadel lies the fractured eclipse where both kings fell. Vanquish your rival king's echo to restore peace and unlock Ascension!",
+    enemies: [
+      { archetype: "Charger",    ability: "dash",   name: "Eclipse Stalker", color: "#9b2dff", hpMul: 1.15, spdMul: 1.24, dmgMul: 1.22, r: 18 },
+      { archetype: "Skirmisher", ability: "rapid",  name: "Void Blade",      color: "#ff3366", hpMul: 1.10, spdMul: 1.32, dmgMul: 1.16, r: 17 },
+      { archetype: "Warlock",    ability: "healer", name: "Rift Sovereign",  color: "#ffd166", hpMul: 1.08, spdMul: 0.96, dmgMul: 1.15, r: 18 },
+      { archetype: "Brute",      ability: "slam",   name: "Titan Shard",     color: "#4a1942", hpMul: 1.65, spdMul: 0.88, dmgMul: 1.36, r: 24 }
+    ],
+    theme: {
+      floor: "#2d1f3d",
+      floorAlt: "#241833",
+      wall: "#140b20",
+      wallTop: "#491d42",
+      accent: "#ff477e",
+      glow: "#ffd166",
+      water: "#7b2cbf",
+      crystal: "#ff3366"
+    }
   }
 ];
 
@@ -736,7 +768,10 @@ const LOOT_ITEMS = [
   { id: "r_feather", slot: "relic",  rarity: "common", name: "Windborne Feather",    icon: "🪶", dmg: 0,  hp: 0,  spd: 18, crit: 0.03 },
   { id: "r_shard",   slot: "relic",  rarity: "rare",   name: "Echoing Prism Shard",  icon: "🔮", dmg: 5,  hp: 15, spd: 12, crit: 0.07 },
   { id: "r_ember",   slot: "relic",  rarity: "rare",   name: "Heart of Emberfall",   icon: "🔥", dmg: 8,  hp: 25, spd: 0,  crit: 0.05 },
-  { id: "r_crown",   slot: "relic",  rarity: "epic",   name: "Riftcore Signet",      icon: "💍", dmg: 12, hp: 40, spd: 18, crit: 0.10 }
+  { id: "r_crown",   slot: "relic",  rarity: "epic",   name: "Riftcore Signet",      icon: "💍", dmg: 12, hp: 40, spd: 18, crit: 0.10 },
+  { id: "w_mythic",  slot: "weapon", rarity: "mythic", name: "Eclipse Greatsword",   icon: "🌑", dmg: 42, hp: 40, spd: 12, crit: 0.14 },
+  { id: "a_mythic",  slot: "armor",  rarity: "mythic", name: "Aegis of Peace",       icon: "🛡️", dmg: 16, hp: 220, spd: 10, crit: 0.08 },
+  { id: "r_mythic",  slot: "relic",  rarity: "mythic", name: "Crown of Peace",       icon: "👑", dmg: 26, hp: 140, spd: 18, crit: 0.16 }
 ];
 
 // Achievements & Trophy Milestones
@@ -750,5 +785,6 @@ const ACHIEVEMENTS = [
   { id: "loot_hunter",  icon: "🎒", name: "Treasure Seeker",  desc: "Collect your first gear loot drop.", reward: 35 },
   { id: "first_boss",   icon: "🏆", name: "Guardian Slayer",  desc: "Defeat any dungeon Boss Guardian.", reward: 75 },
   { id: "raid_clear",   icon: "🔥", name: "Rift Raider",      desc: "Clear a Boss in Rift Raids Boss Rush.", reward: 100 },
-  { id: "citadel_win",  icon: "👑", name: "Crownbreaker",     desc: "Conquer all 5 Expeditions (Royal Citadel).", reward: 250 }
+  { id: "citadel_win",  icon: "👑", name: "Crownbreaker",     desc: "Conquer all 5 Expeditions (Royal Citadel).", reward: 250 },
+  { id: "eclipse_win",  icon: "🌑", name: "Peacebringer",     desc: "Defeat the Fallen King's Echo in Shattered Eclipse.", reward: 400 }
 ];

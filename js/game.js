@@ -1010,7 +1010,8 @@
       if (sc.boss || isRaidMode) {
         // Pure 1v1 Boss Duel: ONLY yourself and the Boss!
         const dc = getDiffCfg();
-        const bHp = Math.round(exp.bossHp * 1.35 * dc.hpMul * (isRaidMode ? 0.9 : 1));
+        const am = typeof RiftExtras !== "undefined" && RiftExtras.getAscensionMul ? RiftExtras.getAscensionMul() : { hp: 1, dmg: 1 };
+        const bHp = Math.round(exp.bossHp * 1.35 * dc.hpMul * am.hp * (isRaidMode ? 0.9 : 1));
         const bName = isSun ? exp.guardian : (exp.guardianAsh || exp.guardian);
         enemies.push({
           isBoss: true,
@@ -1023,7 +1024,7 @@
           hp: bHp,
           maxHp: bHp,
           speed: sc.boss ? sc.boss.speed : 116,
-          dmg: Math.round(exp.bossDmg * 1.25 * dc.dmgMul),
+          dmg: Math.round(exp.bossDmg * 1.25 * dc.dmgMul * am.dmg),
           color: exp.bossColor,
           atkCd: 0.9,
           specialCd: 2.8,
@@ -1067,7 +1068,8 @@
           { archetype: "Skirmisher", ability: "rapid",  name: `${sc.enemyLabel} Skirmisher`, color: sc.enemyColor, hpMul: 0.9,  spdMul: 1.25, dmgMul: 0.85, r: 16 }
         ];
     const kind = pool[Math.floor(Math.random() * pool.length)];
-    const hp = Math.round((elite ? 95 : 58) * 1.35 * scale * kind.hpMul * dc.hpMul);
+    const am = typeof RiftExtras !== "undefined" && RiftExtras.getAscensionMul ? RiftExtras.getAscensionMul() : { hp: 1, dmg: 1 };
+    const hp = Math.round((elite ? 95 : 58) * 1.35 * scale * kind.hpMul * dc.hpMul * am.hp);
     enemies.push({
       isBoss: false,
       name: kind.name || `${sc.enemyLabel} (${kind.archetype})`,
@@ -1078,7 +1080,7 @@
       hp,
       maxHp: hp,
       speed: (elite ? 98 : 88 + Math.random() * 14) * kind.spdMul,
-      dmg: Math.round((elite ? 14 : 9) * 1.25 * scale * kind.dmgMul * dc.dmgMul),
+      dmg: Math.round((elite ? 14 : 9) * 1.25 * scale * kind.dmgMul * dc.dmgMul * am.dmg),
       color: kind.color || sc.enemyColor,
       atkCd: 0.6 + Math.random() * 0.5,
       specialCd: 1.8 + Math.random() * 1.6,
@@ -2200,6 +2202,14 @@
         GameSystems.unlockAch("first_boss", toast, (rg) => { player.gold += rg; });
         if (isRaidMode) GameSystems.unlockAch("raid_clear", toast, (rg) => { player.gold += rg; });
         if (selectedExpIdx >= 4) GameSystems.unlockAch("citadel_win", toast, (rg) => { player.gold += rg; });
+        if (selectedExpIdx >= 5) {
+          GameSystems.unlockAch("eclipse_win", toast, (rg) => { player.gold += rg; });
+          if (typeof RiftExtras !== "undefined" && RiftExtras.addShards) RiftExtras.addShards(3);
+          const mythic = GameSystems.rollLoot("mythic");
+          if (mythic) { GameSystems.addItem(mythic); toast(`🌑 MYTHIC DROP: ${mythic.icon} ${mythic.name} + 3 Mythic Shards!`); }
+        } else if (typeof RiftExtras !== "undefined" && RiftExtras.getAscensionTier && RiftExtras.getAscensionTier() > 0) {
+          RiftExtras.addShards(1);
+        }
         GameSystems.submitScore({
           name: getPlayerUsername() || faction.championName,
           faction: faction.id,
@@ -2223,7 +2233,7 @@
         }
         return;
       }
-      if (selectedExpIdx + 1 >= unlockedExp && unlockedExp < 5) {
+      if (selectedExpIdx + 1 >= unlockedExp && unlockedExp < EXPEDITIONS.length) {
         unlockedExp = selectedExpIdx + 2;
         settings.unlockedExp = unlockedExp;
         persistSettings();
@@ -3900,6 +3910,43 @@
     if (ov && ov.classList) ov.classList.remove("active");
     closeModals();
   });
+  addClick("btnOpenSanctuary", () => {
+    if (typeof RiftExtras === "undefined" || !RiftExtras.renderSanctuary) return;
+    mode = "paused";
+    RiftExtras.renderSanctuary(() => player.gold, (g) => { player.gold -= g; updateHUD(); }, toast);
+    const ov = document.getElementById("sanctuaryOverlay");
+    if (ov && ov.classList) ov.classList.add("active");
+  });
+  addClick("btnCloseSanctuary", () => {
+    const ov = document.getElementById("sanctuaryOverlay");
+    if (ov && ov.classList) ov.classList.remove("active");
+    closeModals();
+  });
+  addClick("btnStartMythicRift", () => {
+    if (typeof RiftExtras === "undefined") return;
+    closeModals();
+    const mut = RiftExtras.cycleMutator();
+    selectedExpIdx = Math.floor(Math.random() * Math.min(EXPEDITIONS.length, Math.max(1, unlockedExp)));
+    isRaidMode = false;
+    AudioSFX.horn();
+    loadStage(1);
+    const best = RiftExtras.getBestRiftFloor();
+    toast(`🌀 Mythic Rift (${mut.label})! Best Floor: ${best}`);
+  });
+  addClick("btnAscend", () => {
+    if (typeof RiftExtras === "undefined" || !RiftExtras.ascend) return;
+    if (unlockedExp < 5) {
+      toast("Clear all 5 dungeons (Royal Citadel) first to unlock Ascension!");
+      return;
+    }
+    const tier = RiftExtras.ascend();
+    unlockedExp = 1;
+    settings.unlockedExp = 1;
+    persistSettings();
+    closeModals();
+    AudioSFX.levelUp();
+    toast(`⬆️ ASCENDED TO TIER ${tier}! +2 Mythic Shards — All gear, abilities & level kept!`);
+  });
   addClick("btnOpenDaily", () => {
     if (typeof RiftExtras === "undefined") return;
     mode = "paused";
@@ -4060,7 +4107,7 @@
       startParkourStage(1);
       toast("⚡ Admin Skipped to Parkour 2!");
     } else {
-      if (selectedExpIdx + 1 >= unlockedExp && unlockedExp < 5) {
+      if (selectedExpIdx + 1 >= unlockedExp && unlockedExp < EXPEDITIONS.length) {
         unlockedExp = selectedExpIdx + 2;
         settings.unlockedExp = unlockedExp;
         persistSettings();

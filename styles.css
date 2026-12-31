@@ -1913,6 +1913,17 @@ html, body {
 .rarity-common { border-color: #8f98b0 !important; color: #e2e6ef; }
 .rarity-rare   { border-color: #5ecff2 !important; color: #9be8ff; }
 .rarity-epic   { border-color: #c97aff !important; color: #e2b3ff; }
+.rarity-mythic {
+  border-color: #ffd166 !important;
+  color: #ffe8a3 !important;
+  box-shadow: 0 0 14px rgba(255, 71, 126, 0.45), inset 0 0 8px rgba(255, 209, 102, 0.2);
+  animation: mythicGlow 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes mythicGlow {
+  from { border-color: #ffd166 !important; box-shadow: 0 0 10px rgba(255, 71, 126, 0.35); }
+  to   { border-color: #ff477e !important; box-shadow: 0 0 20px rgba(255, 209, 102, 0.65); }
+}
 
 .action-bar {
   max-width: 96vw;

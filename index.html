@@ -178,6 +178,7 @@
         <button id="btnOpenSpellbook" class="dock-btn" data-widget="spellbook" title="Spellbook (K)">📖</button>
         <button id="btnOpenPerks" class="dock-btn" data-widget="perks" title="Skill Tree / Perks (P)">🌳</button>
         <button id="btnOpenPets" class="dock-btn" data-widget="pets" title="Pets &amp; Skins Shop">🐾</button>
+        <button id="btnOpenSanctuary" class="dock-btn" data-widget="sanctuary" title="Village Sanctuary Upgrades">🏛️</button>
         <button id="btnOpenDaily" class="dock-btn" data-widget="daily" title="Daily Quests Board">📋</button>
         <button id="btnOpenBag" class="dock-btn" data-widget="bag" title="Equipment &amp; Loot (I)">🎒</button>
         <button id="btnOpenAch" class="dock-btn" data-widget="trophies" title="Trophies &amp; Achievements">🏆</button>
@@ -261,6 +262,10 @@
               <button id="btnStartEndless" class="pause-btn" style="padding:9px;font-size:12.5px;">♾️ Endless Horde</button>
             </div>
             <button id="btnCycleMutator" class="pause-btn" style="width:100%;margin-top:6px;padding:7px;font-size:12px;">🎲 Mutator: Normal</button>
+            <div class="pause-grid" style="margin-top:6px;">
+              <button id="btnStartMythicRift" class="pause-btn" style="padding:8px;font-size:12px;border-color:#ff477e;color:#ffb3c6;">🌀 Timed Mythic Rift</button>
+              <button id="btnAscend" class="pause-btn" style="padding:8px;font-size:12px;border-color:#ffd166;color:#ffe28a;">⬆️ Ascend (NG+)</button>
+            </div>
           </div>
         </div>
       </div>
@@ -558,6 +563,18 @@
         <div id="adminLiveList" class="admin-list"></div>
         <div class="admin-section-title">Recent Join History (last 50)</div>
         <div id="adminHistoryList" class="admin-list"></div>
+      </div>
+    </div>
+
+    <!-- VILLAGE SANCTUARY RECONSTRUCTION MODAL -->
+    <div id="sanctuaryOverlay" class="overlay">
+      <div class="pause-panel comments-panel">
+        <div class="pause-header">
+          <div class="pause-brand"><span class="pause-diamond">🏛️</span><span>VILLAGE SANCTUARY</span></div>
+          <button id="btnCloseSanctuary" class="pause-close">✕</button>
+        </div>
+        <div id="sanctuaryShards" style="padding:10px 18px 2px;font-size:13px;font-weight:700;color:#7ce8ff;">💠 0 Mythic Shards • Asc 0</div>
+        <div id="sanctuaryList" class="comment-list"></div>
       </div>
     </div>
 

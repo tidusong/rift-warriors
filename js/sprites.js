@@ -1363,6 +1363,50 @@ const CartoonSprites = (() => {
       return;
     }
 
+    if (e.bossId === "shattered_eclipse") {
+      // ECLIPSE TITAN — Towering Twin-Winged Fallen King's Echo with Fractured Eclipse Halo
+      const hover = Math.sin(time * 3.2) * 5;
+      ctx.translate(0, hover - 4);
+      // Giant fractured eclipse ring behind torso
+      ctx.save();
+      ctx.strokeStyle = "#ff3366";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = -time * 32;
+      ctx.beginPath(); ctx.arc(0, -10, 34, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(18, 6, 30, 0.85)";
+      ctx.beginPath(); ctx.arc(0, -10, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      // Colossal twin void-and-gold wings
+      const wf = Math.sin(time * 5.2) * 6;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * 8, -10);
+        ctx.quadraticCurveTo(s * 42, -34 + wf, s * 44, 2 + wf * 0.6);
+        ctx.quadraticCurveTo(s * 28, 8, s * 10, 10);
+        ctx.closePath();
+        fillStroke(ctx, flash ? "#fff" : s < 0 ? "#4a1942" : "#ffcf5c", INK, 2.3);
+      }
+      // Armored titan robe/plate
+      roundRectPath(ctx, -16, -12, 32, 28, 7);
+      fillStroke(ctx, flash ? "#fff" : "#1c1028", INK, 2.7);
+      ctx.fillStyle = "#ff3366";
+      ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(8, 3); ctx.lineTo(0, 12); ctx.lineTo(-8, 3); ctx.closePath(); ctx.fill();
+      // Crowned eclipse head
+      ctx.beginPath(); ctx.arc(0, -23, 12, 0, Math.PI * 2);
+      fillStroke(ctx, flash ? "#fff" : "#140a1e", INK, 2.5);
+      drawEyes(ctx, 2.5, -23, time, 9.6, "glowing", "#ffd166");
+      // Giant fractured crown
+      ctx.fillStyle = "#ffd166"; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-12, -32); ctx.lineTo(-10, -45); ctx.lineTo(-3, -36); ctx.lineTo(0, -49);
+      ctx.lineTo(4, -36); ctx.lineTo(10, -45); ctx.lineTo(12, -32); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
     if (e.bossId === "royal_citadel") {
       // CROWNBREAKER SOVEREIGN — Towering Gilded Colossus in Crimson Cape
       const cw = Math.sin(time * 5) * 4;

@@ -31,6 +31,10 @@ const RiftExtras = (() => {
     ownedSkins: ["default"],
     activeSkin: "default",
     bestEndlessWave: 0,
+    ascensionTier: 0,
+    mythicShards: 0,
+    bestRiftFloor: 0,
+    sanctuary: { statue: 0, fountain: 0, forge: 0 },
     mutator: "none",
     daily: { day: "", kills: 0, stomps: 0, crates: 0, claimed: {} }
   };
@@ -79,6 +83,81 @@ const RiftExtras = (() => {
       return true;
     }
     return false;
+  }
+
+  function getAscensionTier() { return meta.ascensionTier || 0; }
+  function getAscensionMul() {
+    const t = getAscensionTier();
+    return {
+      hp: 1 + t * 0.45,
+      dmg: 1 + t * 0.30,
+      gold: 1 + t * 0.50,
+      xp: 1 + t * 0.40
+    };
+  }
+  function ascend() {
+    meta.ascensionTier = (meta.ascensionTier || 0) + 1;
+    meta.mythicShards = (meta.mythicShards || 0) + 2;
+    save();
+    return meta.ascensionTier;
+  }
+  function addShards(n) {
+    meta.mythicShards = Math.max(0, (meta.mythicShards || 0) + n);
+    save();
+  }
+  function getShards() { return meta.mythicShards || 0; }
+  function recordRiftFloor(floor) {
+    if (floor > (meta.bestRiftFloor || 0)) { meta.bestRiftFloor = floor; save(); return true; }
+    return false;
+  }
+  function getSanctuaryBonus() {
+    const s = meta.sanctuary || { statue: 0, fountain: 0, forge: 0 };
+    return {
+      dmgMul: 1 + (s.statue || 0) * 0.05,
+      wishDiscount: (s.fountain || 0) * 2,
+      energyMul: 1 + (s.forge || 0) * 0.12
+    };
+  }
+  function renderSanctuary(getGold, spendGold, toastFn) {
+    const list = document.getElementById("sanctuaryList");
+    const shEl = document.getElementById("sanctuaryShards");
+    if (shEl) shEl.textContent = `💠 ${getShards()} Mythic Shards • Asc ${getAscensionTier()}`;
+    if (!list) return;
+    if (!meta.sanctuary) meta.sanctuary = { statue: 0, fountain: 0, forge: 0 };
+    const defs = [
+      { key: "statue",   icon: "🗿", name: "Hero's Statue",  desc: "+5% Permanent Damage per rank" },
+      { key: "fountain", icon: "⛲", name: "Grand Fountain", desc: "-2g Wishing cost & richer blessings per rank" },
+      { key: "forge",    icon: "🔥", name: "Golden Forge",   desc: "+12% Energy Regen per rank" }
+    ];
+    list.innerHTML = "";
+    defs.forEach((d) => {
+      const lv = meta.sanctuary[d.key] || 0;
+      const maxed = lv >= 3;
+      const gCost = (lv + 1) * 260;
+      const sCost = lv + 1;
+      const canBuy = !maxed && getGold() >= gCost && getShards() >= sCost;
+      const card = document.createElement("div");
+      card.className = "comment-card" + (maxed ? " own" : "");
+      card.innerHTML = `
+        <div class="comment-meta">
+          <span class="comment-author">${d.icon} ${d.name} <span class="comment-tag">Lv ${lv} / 3</span></span>
+          <button class="pause-btn ${canBuy ? "accent" : ""}" style="padding:4px 12px;font-size:12px;" ${canBuy ? "" : "disabled"}>
+            ${maxed ? "Maxed" : `${gCost}g + ${sCost}💠`}
+          </button>
+        </div>
+        <div class="comment-text">${d.desc}</div>`;
+      if (canBuy) {
+        card.querySelector("button").addEventListener("click", () => {
+          spendGold(gCost);
+          addShards(-sCost);
+          meta.sanctuary[d.key] = lv + 1;
+          save();
+          toastFn(`Upgraded ${d.icon} ${d.name} to Lv ${lv + 1}!`);
+          renderSanctuary(getGold, spendGold, toastFn);
+        });
+      }
+      list.appendChild(card);
+    });
   }
 
   function renderPetShop(getGold, spendGold, toastFn) {
@@ -228,6 +307,15 @@ const RiftExtras = (() => {
     cycleMutator,
     getBestEndlessWave: () => meta.bestEndlessWave || 0,
     recordEndlessWave,
+    getAscensionTier,
+    getAscensionMul,
+    ascend,
+    getShards,
+    addShards,
+    getBestRiftFloor: () => meta.bestRiftFloor || 0,
+    recordRiftFloor,
+    getSanctuaryBonus,
+    renderSanctuary,
     recordDaily,
     renderPetShop,
     renderDailyQuests,

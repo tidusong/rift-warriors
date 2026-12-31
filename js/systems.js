@@ -124,12 +124,12 @@ const GameSystems = (() => {
 
   function rollLoot(minRarity = "common") {
     if (typeof LOOT_ITEMS === "undefined") return null;
-    const rank = { common: 0, rare: 1, epic: 2 };
+    const rank = { common: 0, rare: 1, epic: 2, mythic: 3 };
     const minR = rank[minRarity] || 0;
-    let pool = LOOT_ITEMS.filter((it) => rank[it.rarity] >= minR);
+    let pool = LOOT_ITEMS.filter((it) => (rank[it.rarity] || 0) >= minR);
     if (minRarity === "common") {
       const roll = Math.random();
-      const target = roll > 0.88 ? "epic" : roll > 0.52 ? "rare" : "common";
+      const target = roll > 0.96 ? "mythic" : roll > 0.86 ? "epic" : roll > 0.50 ? "rare" : "common";
       const sub = LOOT_ITEMS.filter((it) => it.rarity === target);
       if (sub.length) pool = sub;
     }
@@ -199,7 +199,7 @@ const GameSystems = (() => {
         <div class="comment-meta">
           <span class="comment-author">${it.icon} ${it.name}${it.plus ? ` +${it.plus}` : ""} <span class="comment-tag">${it.rarity}</span></span>
           <div style="display:flex;gap:6px;">
-            <button class="pause-btn btn-enchant" style="padding:4px 9px;font-size:11px;" ${(it.plus || 0) >= 3 ? "disabled" : ""}>${(it.plus || 0) >= 3 ? "MAX" : "✨ +1 (120g)"}</button>
+            <button class="pause-btn btn-enchant" style="padding:4px 9px;font-size:11px;" ${(it.plus || 0) >= (it.rarity === "mythic" ? 5 : 3) ? "disabled" : ""}>${(it.plus || 0) >= (it.rarity === "mythic" ? 5 : 3) ? "MAX" : "✨ +1 (120g)"}</button>
             <button class="pause-btn accent btn-equip" style="padding:4px 10px;font-size:11.5px;">Equip</button>
           </div>
         </div>
@@ -207,7 +207,7 @@ const GameSystems = (() => {
       `;
       card.querySelector(".btn-equip").addEventListener("click", () => equipItem(it.uid, onChange));
       const enchBtn = card.querySelector(".btn-enchant");
-      if (enchBtn && (it.plus || 0) < 3) {
+      if (enchBtn && (it.plus || 0) < (it.rarity === "mythic" ? 5 : 3)) {
         enchBtn.addEventListener("click", () => {
           if (onChange) onChange(it, "enchant");
         });
