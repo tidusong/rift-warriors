@@ -2410,3 +2410,51 @@ html, body {
   cursor: pointer;
   padding: 0 4px;
 }
+
+/* BOTTOM-LEFT COLLAPSIBLE MINI CHAT */
+.mini-chat-wrap {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  pointer-events: auto;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.mini-chat-toggle {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(212, 173, 85, 0.7);
+  background: rgba(16, 18, 30, 0.9);
+  color: #f6e0a2;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mini-chat-drawer {
+  width: 245px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(14, 16, 28, 0.94);
+  border: 1.5px solid rgba(212, 173, 85, 0.65);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mini-chat-log {
+  max-height: 110px;
+  overflow-y: auto;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 11.5px;
+  color: #e4e9f5;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}

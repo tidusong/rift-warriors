@@ -36,6 +36,9 @@ const Parkour = (() => {
   let lives = 2;
   let spawnX = 110;
   let spawnY = 360;
+  let doubleJumpReady = true;
+  let prevJumpDown = false;
+  let runElapsed = 0;
 
   let p = null;
   let camX = 0;
@@ -154,6 +157,8 @@ const Parkour = (() => {
     onLifeLost = opts.onLifeLost || null;
     wantRelic = !!opts.wantRelic;
     lives = 2;
+    doubleJumpReady = true;
+    runElapsed = 0;
     buildCourse(idx, vw, vh);
     active = true;
     time = 0;
@@ -199,17 +204,25 @@ const Parkour = (() => {
     p.vx = mx * MOVE_SPEED;
     if (mx !== 0) p.facing = mx > 0 ? 1 : -1;
 
-    if (p.grounded) p.coyote = 0.12;
+    if (p.grounded) { p.coyote = 0.12; doubleJumpReady = true; }
     else p.coyote = Math.max(0, p.coyote - dt);
 
-    const jumpPressed = keys[" "] || keys["w"] || keys["arrowup"] || keys["_pJump"];
+    const jumpPressed = !!(keys[" "] || keys["w"] || keys["arrowup"] || keys["_pJump"]);
+    const freshJump = jumpPressed && !prevJumpDown;
+    prevJumpDown = jumpPressed;
     if (jumpPressed && p.coyote > 0) {
       p.vy = JUMP_VEL;
       p.grounded = false;
       p.coyote = 0;
       if (typeof AudioSFX !== "undefined") AudioSFX.swing();
       spawnSplash(p.x, p.y + 18, (theme && theme.accent) || "#d6f5b0", 7);
+    } else if (freshJump && doubleJumpReady && !p.grounded) {
+      p.vy = JUMP_VEL * 0.92;
+      doubleJumpReady = false;
+      if (typeof AudioSFX !== "undefined") AudioSFX.swing();
+      spawnSplash(p.x, p.y + 18, "#fff5cc", 10);
     }
+    runElapsed += dt;
 
     const prevBottom = p.y + p.h / 2;
     p.vy = Math.min(980, p.vy + GRAVITY * dt);
@@ -297,8 +310,9 @@ const Parkour = (() => {
     // Goal Flag
     if (p.x >= goalX - 24 && Math.abs(p.y - (goalY - 24)) < 90) {
       active = false;
+      const medal = runElapsed < 14 ? "🥇 GOLD" : runElapsed < 22 ? "🥈 SILVER" : "🥉 BRONZE";
       if (typeof AudioSFX !== "undefined") AudioSFX.train();
-      if (onComplete) onComplete();
+      if (onComplete) onComplete(runElapsed, medal);
       return;
     }
 
@@ -582,7 +596,7 @@ const Parkour = (() => {
     ctx.font = "bold 16px Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.fillStyle = "#fff3d1";
-    ctx.fillText(`Lives: ${lives >= 1 ? "❤️" : "🖤"} ${lives >= 2 ? "❤️" : "🖤"}`, vw / 2, 40);
+    ctx.fillText(`Lives: ${lives >= 1 ? "❤️" : "🖤"} ${lives >= 2 ? "❤️" : "🖤"}  •  ${runElapsed.toFixed(1)}s`, vw / 2, 40);
     ctx.restore();
   }
 

@@ -197,12 +197,21 @@ const GameSystems = (() => {
       ].filter(Boolean).join(" • ");
       card.innerHTML = `
         <div class="comment-meta">
-          <span class="comment-author">${it.icon} ${it.name} <span class="comment-tag">${it.rarity}</span></span>
-          <button class="pause-btn accent" style="padding:4px 10px;font-size:11.5px;">Equip</button>
+          <span class="comment-author">${it.icon} ${it.name}${it.plus ? ` +${it.plus}` : ""} <span class="comment-tag">${it.rarity}</span></span>
+          <div style="display:flex;gap:6px;">
+            <button class="pause-btn btn-enchant" style="padding:4px 9px;font-size:11px;" ${(it.plus || 0) >= 3 ? "disabled" : ""}>${(it.plus || 0) >= 3 ? "MAX" : "✨ +1 (120g)"}</button>
+            <button class="pause-btn accent btn-equip" style="padding:4px 10px;font-size:11.5px;">Equip</button>
+          </div>
         </div>
         <div class="comment-text">${it.slot.toUpperCase()} • ${stats}</div>
       `;
-      card.querySelector("button").addEventListener("click", () => equipItem(it.uid, onChange));
+      card.querySelector(".btn-equip").addEventListener("click", () => equipItem(it.uid, onChange));
+      const enchBtn = card.querySelector(".btn-enchant");
+      if (enchBtn && (it.plus || 0) < 3) {
+        enchBtn.addEventListener("click", () => {
+          if (onChange) onChange(it, "enchant");
+        });
+      }
       listEl.appendChild(card);
     });
   }

@@ -177,6 +177,8 @@
       <div id="hudDock" class="hud-dock">
         <button id="btnOpenSpellbook" class="dock-btn" data-widget="spellbook" title="Spellbook (K)">📖</button>
         <button id="btnOpenPerks" class="dock-btn" data-widget="perks" title="Skill Tree / Perks (P)">🌳</button>
+        <button id="btnOpenPets" class="dock-btn" data-widget="pets" title="Pets &amp; Skins Shop">🐾</button>
+        <button id="btnOpenDaily" class="dock-btn" data-widget="daily" title="Daily Quests Board">📋</button>
         <button id="btnOpenBag" class="dock-btn" data-widget="bag" title="Equipment &amp; Loot (I)">🎒</button>
         <button id="btnOpenAch" class="dock-btn" data-widget="trophies" title="Trophies &amp; Achievements">🏆</button>
         <button id="btnOpenLeader" class="dock-btn" data-widget="ranks" title="Hall of Champions (Ranks)">📊</button>
@@ -187,6 +189,18 @@
       <div id="hudEditBanner" class="hud-edit-banner hidden">
         <span>🎨 Drag HUD widgets to move them!</span>
         <button id="btnFinishHudEdit" class="pause-btn accent" style="padding:5px 14px;font-size:12px;">Done</button>
+      </div>
+
+      <!-- Bottom-Left Collapsible Mini Party Chat -->
+      <div id="miniChatWrap" class="mini-chat-wrap">
+        <button id="btnToggleMiniChat" class="mini-chat-toggle" title="Quick Chat">💬 Chat</button>
+        <div id="miniChatDrawer" class="mini-chat-drawer hidden">
+          <div id="miniChatLog" class="mini-chat-log"></div>
+          <div style="display:flex;gap:4px;">
+            <input id="miniChatInput" class="comment-name-input" style="flex:1;max-width:none;padding:4px 7px;font-size:12px;" maxlength="120" placeholder="Quick message..." />
+            <button id="btnMiniChatSend" class="pause-btn accent" style="padding:4px 9px;font-size:11.5px;">Send</button>
+          </div>
+        </div>
       </div>
 
       <!-- Floating Prompt -->
@@ -242,6 +256,11 @@
               Clear two ambush waves, leap across spike-lined ruins and bouncy slime blocks, then vanquish the Guardian to return home victorious.
             </p>
             <button id="btnStartExpedition" class="pause-btn accent exp-travel-btn">Travel to Greenwood</button>
+            <div class="pause-grid" style="margin-top:6px;">
+              <button id="btnStartBossPractice" class="pause-btn" style="padding:9px;font-size:12.5px;">⚔️ 1v1 Boss Practice</button>
+              <button id="btnStartEndless" class="pause-btn" style="padding:9px;font-size:12.5px;">♾️ Endless Horde</button>
+            </div>
+            <button id="btnCycleMutator" class="pause-btn" style="width:100%;margin-top:6px;padding:7px;font-size:12px;">🎲 Mutator: Normal</button>
           </div>
         </div>
       </div>
@@ -542,6 +561,28 @@
       </div>
     </div>
 
+    <!-- PETS & SKINS SHOP MODAL -->
+    <div id="petOverlay" class="overlay">
+      <div class="pause-panel comments-panel">
+        <div class="pause-header">
+          <div class="pause-brand"><span class="pause-diamond">🐾</span><span>PETS &amp; HERO SKINS</span></div>
+          <button id="btnClosePets" class="pause-close">✕</button>
+        </div>
+        <div id="petShopList" class="comment-list"></div>
+      </div>
+    </div>
+
+    <!-- DAILY QUESTS BOARD MODAL -->
+    <div id="dailyOverlay" class="overlay">
+      <div class="pause-panel comments-panel">
+        <div class="pause-header">
+          <div class="pause-brand"><span class="pause-diamond">📋</span><span>DAILY QUESTS BOARD</span></div>
+          <button id="btnCloseDaily" class="pause-close">✕</button>
+        </div>
+        <div id="dailyQuestList" class="comment-list"></div>
+      </div>
+    </div>
+
     <!-- SKILL TREE / PERKS MODAL (P) -->
     <div id="perksOverlay" class="overlay">
       <div class="pause-panel comments-panel">
@@ -672,6 +713,7 @@
   <script src="js/parkour.js"></script>
   <script src="js/network.js"></script>
   <script src="js/systems.js"></script>
+  <script src="js/extras.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

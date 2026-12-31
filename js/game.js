@@ -1475,13 +1475,14 @@
       faction.id,
       vw,
       vh,
-      () => {
+      (sec, medal) => {
         if (parkourHud && parkourHud.classList) parkourHud.classList.add("hidden");
         mode = "play";
         loadStage(runIdx === 0 ? 2 : 3);
+        const mTxt = typeof sec === "number" ? ` (${sec.toFixed(1)}s • ${medal})` : "";
         toast(runIdx === 0
-          ? "Parkour Cleared! Wave 2 begins — stronger enemies ahead!"
-          : `Parkour Cleared! Face the Boss!`);
+          ? `Parkour Cleared${mTxt}! Wave 2 begins!`
+          : `Parkour Cleared${mTxt}! Face the Boss!`);
       },
       (msg) => {
         if (parkourHud && parkourHud.classList) parkourHud.classList.add("hidden");
@@ -3274,7 +3275,25 @@
 
     // Screen-space circular cartoon Mini-Map in bottom-right corner
     if (villageState) {
+      // Dynamic Village Day / Night ambient cycle (dawn -> bright day -> golden sunset -> starry night!)
+      const cycle = (Math.sin(time * 0.035) + 1) / 2; // 0 = night, 1 = sunny day
+      if (cycle < 0.55) {
+        const darkness = (0.55 - cycle) * 0.52;
+        ctx.fillStyle = `rgba(14, 18, 46, ${darkness.toFixed(3)})`;
+        ctx.fillRect(0, 0, vw, vh);
+      } else if (cycle < 0.72) {
+        ctx.fillStyle = "rgba(255, 160, 70, 0.07)";
+        ctx.fillRect(0, 0, vw, vh);
+      }
       WorldArt.drawMinimap(ctx, vw, vh, WORLD, props, villageState, trainer, player, faction, time);
+    }
+
+    // Floating Pet Companion & Hero Cosmetic Skin Aura/Crown!
+    if (faction && mode === "play" && typeof RiftExtras !== "undefined") {
+      ctx.save();
+      ctx.translate(-camX, -camY);
+      RiftExtras.drawPetAndSkin(ctx, player, time);
+      ctx.restore();
     }
 
     // Combat polish overlays: Status icons above enemies, Boss Phase 2 aura, Low-HP red vignette & COMBO counter
@@ -3857,10 +3876,91 @@
       }
     } catch (_) { toast("Could not send broadcast."); }
   });
+  addClick("btnOpenPets", () => {
+    if (typeof RiftExtras === "undefined") return;
+    mode = "paused";
+    RiftExtras.renderPetShop(() => player.gold, (g) => { player.gold -= g; updateHUD(); }, toast);
+    const ov = document.getElementById("petOverlay");
+    if (ov && ov.classList) ov.classList.add("active");
+  });
+  addClick("btnClosePets", () => {
+    const ov = document.getElementById("petOverlay");
+    if (ov && ov.classList) ov.classList.remove("active");
+    closeModals();
+  });
+  addClick("btnOpenDaily", () => {
+    if (typeof RiftExtras === "undefined") return;
+    mode = "paused";
+    RiftExtras.renderDailyQuests((g) => { player.gold += g; AudioSFX.coin(); updateHUD(); }, toast);
+    const ov = document.getElementById("dailyOverlay");
+    if (ov && ov.classList) ov.classList.add("active");
+  });
+  addClick("btnCloseDaily", () => {
+    const ov = document.getElementById("dailyOverlay");
+    if (ov && ov.classList) ov.classList.remove("active");
+    closeModals();
+  });
+  addClick("btnStartBossPractice", () => {
+    closeModals();
+    isRaidMode = false;
+    AudioSFX.horn();
+    loadStage(3);
+    toast("⚔️ 1v1 Boss Practice Duel — Beat them as fast as you can!");
+  });
+  addClick("btnStartEndless", () => {
+    closeModals();
+    isRaidMode = false;
+    AudioSFX.horn();
+    loadStage(1);
+    const best = typeof RiftExtras !== "undefined" ? RiftExtras.getBestEndlessWave() : 0;
+    toast(`♾️ Endless Horde Mode! Best Wave: ${best}`);
+  });
+  addClick("btnCycleMutator", () => {
+    if (typeof RiftExtras === "undefined") return;
+    const m = RiftExtras.cycleMutator();
+    const b = document.getElementById("btnCycleMutator");
+    if (b) b.textContent = `🎲 Mutator: ${m.label}`;
+    toast(`Dungeon Mutator: ${m.label} — ${m.desc}`);
+  });
+  addClick("btnToggleMiniChat", () => {
+    const dr = document.getElementById("miniChatDrawer");
+    if (dr && dr.classList) dr.classList.toggle("hidden");
+  });
+  const sendMiniChat = () => {
+    const inp = document.getElementById("miniChatInput");
+    const log = document.getElementById("miniChatLog");
+    if (!inp || !log) return;
+    const txt = String(inp.value || "").trim();
+    if (!txt) return;
+    inp.value = "";
+    const nm = getPlayerUsername() || (faction ? faction.championName : "Hero");
+    const row = document.createElement("div");
+    row.innerHTML = `<strong style="color:#f6d584;">${escapeAdminHtml(nm)}:</strong> ${escapeAdminHtml(txt)}`;
+    log.appendChild(row);
+    if (log.scrollHeight) log.scrollTop = log.scrollHeight;
+  };
+  addClick("btnMiniChatSend", sendMiniChat);
+  const mcInp = document.getElementById("miniChatInput");
+  if (mcInp && mcInp.addEventListener) mcInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); sendMiniChat(); } });
   addClick("btnOpenBag", () => {
     if (typeof GameSystems === "undefined") return;
     mode = "paused";
-    GameSystems.renderBag((it) => { applyGearHp(); toast(`Equipped ${it.icon} ${it.name}!`); });
+    GameSystems.renderBag((it, action) => {
+      if (action === "enchant") {
+        if (player.gold < 120) { toast("Need 120g to enchant gear!"); return; }
+        player.gold -= 120;
+        it.plus = (it.plus || 0) + 1;
+        if (it.dmg) it.dmg = Math.round(it.dmg * 1.2 + 1);
+        if (it.hp) it.hp = Math.round(it.hp * 1.2 + 4);
+        AudioSFX.train();
+        updateHUD();
+        toast(`✨ Enchanted ${it.name} to +${it.plus}!`);
+        GameSystems.renderBag((it2, a2) => { applyGearHp(); if (!a2) toast(`Equipped ${it2.icon} ${it2.name}!`); });
+        return;
+      }
+      applyGearHp();
+      toast(`Equipped ${it.icon} ${it.name}!`);
+    });
     document.getElementById("bagOverlay").classList.add("active");
   });
   addClick("btnCloseBag", () => { document.getElementById("bagOverlay").classList.remove("active"); closeModals(); });
