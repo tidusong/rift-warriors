@@ -4134,6 +4134,18 @@
         settings.unlockedExp = unlockedExp;
         persistSettings();
       }
+      if (selectedExpIdx >= 5 && typeof VictoryCutscene !== "undefined") {
+        mode = "victory_cutscene";
+        hud.classList.add("hidden");
+        bossBarWrap.classList.add("hidden");
+        VictoryCutscene.start(() => {
+          hud.classList.remove("hidden");
+          mode = "play";
+          returnToVillage();
+          toast("👑 VICTORY! You brought peace to the Shattered Reach — Ascension unlocked!");
+        }, vw, vh);
+        return;
+      }
       returnToVillage();
       toast("⚡ Admin Skipped Boss — unlocked next dungeon & returned to town!");
     }
