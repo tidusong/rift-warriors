@@ -5,6 +5,17 @@ const GameSystems = (() => {
   const ACH_KEY = "rift_warriors_ach_v1";
   const DAILY_KEY = "rift_warriors_daily_v1";
   const LB_KEY = "rift_warriors_lb_v1";
+  const PERK_KEY = "rift_warriors_perks_v1";
+
+  const PERK_DEFS = [
+    { id: "crit",      icon: "🗡️", name: "Keen Edge",      max: 5, desc: "+5% Crit Chance per rank" },
+    { id: "lifesteal", icon: "🩸", name: "Vampiric Blade", max: 5, desc: "+4% HP Lifesteal on hit per rank" },
+    { id: "quickstep", icon: "💨", name: "Quickstep",      max: 5, desc: "-0.25s Dodge Roll Cooldown per rank" },
+    { id: "fortune",   icon: "💰", name: "Fortune Seeker", max: 5, desc: "+20% Gold Drops per rank" },
+    { id: "ironwill",  icon: "🛡️", name: "Iron Will",      max: 5, desc: "+20 Max HP per rank" },
+    { id: "haste",     icon: "⚡", name: "Battle Haste",   max: 5, desc: "+7% Move Speed per rank" }
+  ];
+  let perks = { crit: 0, lifesteal: 0, quickstep: 0, fortune: 0, ironwill: 0, haste: 0 };
 
   let inv = { bag: [], equipped: { weapon: null, armor: null, relic: null } };
   let unlockedAch = {};
@@ -21,7 +32,87 @@ const GameSystems = (() => {
       }
       const rAch = typeof localStorage !== "undefined" ? localStorage.getItem(ACH_KEY) : null;
       if (rAch) unlockedAch = JSON.parse(rAch) || {};
+      const rPerk = typeof localStorage !== "undefined" ? localStorage.getItem(PERK_KEY) : null;
+      if (rPerk) perks = { ...perks, ...(JSON.parse(rPerk) || {}) };
     } catch (_) {}
+  }
+
+  function savePerks() {
+    try { if (typeof localStorage !== "undefined") localStorage.setItem(PERK_KEY, JSON.stringify(perks)); } catch (_) {}
+  }
+
+  function getSpentPerks() {
+    return Object.values(perks).reduce((a, b) => a + (Number(b) || 0), 0);
+  }
+
+  function getPerkBonus() {
+    return {
+      crit: (perks.crit || 0) * 0.05,
+      lifesteal: (perks.lifesteal || 0) * 0.04,
+      dodgeCdCut: (perks.quickstep || 0) * 0.25,
+      goldMul: 1 + (perks.fortune || 0) * 0.20,
+      hp: (perks.ironwill || 0) * 20,
+      spdMul: 1 + (perks.haste || 0) * 0.07
+    };
+  }
+
+  function renderPerks(playerLevel, onChange) {
+    const listEl = document.getElementById("perksList");
+    const ptsEl = document.getElementById("perksPointsLeft");
+    if (!listEl) return;
+    const totalPts = Math.max(0, (playerLevel || 1));
+    const left = Math.max(0, totalPts - getSpentPerks());
+    if (ptsEl) ptsEl.textContent = `${left} Point${left === 1 ? "" : "s"} Available`;
+    listEl.innerHTML = "";
+    PERK_DEFS.forEach((pd) => {
+      const rank = perks[pd.id] || 0;
+      const maxed = rank >= pd.max;
+      const canBuy = !maxed && left > 0;
+      const card = document.createElement("div");
+      card.className = "comment-card" + (maxed ? " own" : "");
+      card.innerHTML = `
+        <div class="comment-meta">
+          <span class="comment-author">${pd.icon} ${pd.name} <span class="comment-tag">Rank ${rank} / ${pd.max}</span></span>
+          <button class="pause-btn ${canBuy ? "accent" : ""}" style="padding:4px 12px;font-size:12px;" ${canBuy ? "" : "disabled"}>
+            ${maxed ? "Maxed" : "+ Upgrade"}
+          </button>
+        </div>
+        <div class="comment-text">${pd.desc}</div>
+      `;
+      if (canBuy) {
+        card.querySelector("button").addEventListener("click", () => {
+          perks[pd.id] = rank + 1;
+          savePerks();
+          if (onChange) onChange(pd);
+          renderPerks(playerLevel, onChange);
+        });
+      }
+      listEl.appendChild(card);
+    });
+  }
+
+  function showProfile(entry) {
+    const ov = document.getElementById("profileOverlay");
+    const body = document.getElementById("profileBody");
+    if (!ov || !body || !entry) return;
+    const isAsh = entry.faction === "ashbound";
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    body.innerHTML = `
+      <div style="display:flex;align-items:center;gap:14px;padding:8px 4px;">
+        <div class="portrait ${isAsh ? "ashbound" : ""}" style="width:58px;height:58px;font-size:28px;">${isAsh ? "🔥" : "☀"}</div>
+        <div>
+          <div style="font-size:20px;font-weight:800;color:#fff3d1;">${esc(entry.name || entry.username || "Champion")}</div>
+          <div style="font-size:13px;color:${isAsh ? "#ff9c7a" : "#ffd97d"};font-weight:700;">
+            ${isAsh ? "Ashbound Clan" : "Sunforged Knights"} • Lv.${entry.level || 1}
+          </div>
+        </div>
+      </div>
+      <div class="admin-row"><span class="admin-time">Mode / Location</span><strong style="color:#eef1f7;">${esc(entry.location || (entry.mode === "raid" ? "Rift Raids" : "Expedition"))}</strong></div>
+      ${entry.difficulty ? `<div class="admin-row"><span class="admin-time">Difficulty</span><strong style="color:#f6d584;text-transform:capitalize;">${esc(entry.difficulty)}</strong></div>` : ""}
+      ${typeof entry.kills === "number" ? `<div class="admin-row"><span class="admin-time">Kills</span><strong style="color:#7ee3a2;">${entry.kills}</strong></div>` : ""}
+      ${entry.clear_ms || entry.clearMs ? `<div class="admin-row"><span class="admin-time">Best Clear Time</span><strong style="color:#a8dcff;">${formatMs(entry.clear_ms || entry.clearMs)}</strong></div>` : ""}
+    `;
+    ov.classList.add("active");
   }
 
   function saveInv() {
@@ -215,11 +306,13 @@ const GameSystems = (() => {
       card.className = "comment-card" + (i === 0 ? " own" : "");
       card.innerHTML = `
         <div class="comment-meta">
-          <span class="comment-author">#${i + 1} ${e.name} <span class="comment-tag">${e.difficulty}</span></span>
+          <span class="comment-author" style="cursor:pointer;text-decoration:underline dotted;" title="View Profile">#${i + 1} ${e.name} <span class="comment-tag">${e.difficulty}</span></span>
           <span class="comment-time">${formatMs(e.clear_ms || e.clearMs || 60000)} • Lv ${e.level}</span>
         </div>
         <div class="comment-text">${e.faction === "ashbound" ? "🔥 Ashbound" : "☀ Sunforged"} • ${e.mode === "raid" ? "Rift Raids" : "Expedition"} • ${e.kills || 0} kills</div>
       `;
+      const au = card.querySelector && card.querySelector(".comment-author");
+      if (au && au.addEventListener) au.addEventListener("click", () => showProfile(e));
       listEl.appendChild(card);
     });
   }
@@ -229,6 +322,9 @@ const GameSystems = (() => {
     rollLoot,
     addItem,
     getGearBonus,
+    getPerkBonus,
+    renderPerks,
+    showProfile,
     renderBag,
     unlockAch,
     renderAch,

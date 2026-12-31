@@ -176,6 +176,7 @@
       <!-- Bottom-Right Sleek Ornate Utility Dock (customizable!) -->
       <div id="hudDock" class="hud-dock">
         <button id="btnOpenSpellbook" class="dock-btn" data-widget="spellbook" title="Spellbook (K)">📖</button>
+        <button id="btnOpenPerks" class="dock-btn" data-widget="perks" title="Skill Tree / Perks (P)">🌳</button>
         <button id="btnOpenBag" class="dock-btn" data-widget="bag" title="Equipment &amp; Loot (I)">🎒</button>
         <button id="btnOpenAch" class="dock-btn" data-widget="trophies" title="Trophies &amp; Achievements">🏆</button>
         <button id="btnOpenLeader" class="dock-btn" data-widget="ranks" title="Hall of Champions (Ranks)">📊</button>
@@ -523,6 +524,10 @@
           </div>
         </div>
         <div class="admin-rename-bar">
+          <input id="adminBroadcastInput" class="comment-name-input" style="flex:1;max-width:none;" type="text" maxlength="180" placeholder="📢 Send live announcement to ALL online players..." />
+          <button id="btnAdminBroadcast" class="pause-btn accent" style="padding:7px 14px;font-size:12.5px;">Broadcast</button>
+        </div>
+        <div class="admin-rename-bar">
           <input id="adminSelfNameInput" class="comment-name-input" style="flex:1;max-width:none;" type="text" maxlength="24" placeholder="Change your own username (Admin only)" />
           <button id="btnAdminRenameSelf" class="pause-btn accent" style="padding:7px 14px;font-size:12.5px;">Rename Self</button>
         </div>
@@ -531,6 +536,36 @@
         <div class="admin-section-title">Recent Join History (last 50)</div>
         <div id="adminHistoryList" class="admin-list"></div>
       </div>
+    </div>
+
+    <!-- SKILL TREE / PERKS MODAL (P) -->
+    <div id="perksOverlay" class="overlay">
+      <div class="pause-panel comments-panel">
+        <div class="pause-header">
+          <div class="pause-brand"><span class="pause-diamond">🌳</span><span>SKILL TREE &amp; PERKS</span></div>
+          <button id="btnClosePerks" class="pause-close">✕</button>
+        </div>
+        <div style="padding:10px 18px 2px;font-size:13px;font-weight:700;color:#7ee3a2;" id="perksPointsLeft">1 Point Available</div>
+        <div id="perksList" class="comment-list"></div>
+      </div>
+    </div>
+
+    <!-- PLAYER PROFILE MODAL -->
+    <div id="profileOverlay" class="overlay">
+      <div class="pause-panel" style="width:min(420px,92vw);">
+        <div class="pause-header">
+          <div class="pause-brand"><span class="pause-diamond">👤</span><span>PLAYER PROFILE</span></div>
+          <button id="btnCloseProfile" class="pause-close">✕</button>
+        </div>
+        <div id="profileBody" class="pause-body"></div>
+      </div>
+    </div>
+
+    <!-- ADMIN LIVE BROADCAST BANNER -->
+    <div id="broadcastBanner" class="broadcast-banner hidden">
+      <span class="broadcast-icon">📢</span>
+      <span id="broadcastText"></span>
+      <button id="btnCloseBroadcast" class="broadcast-close">✕</button>
     </div>
 
     <!-- LEADERBOARD MODAL -->

@@ -13,6 +13,18 @@ const Parkour = (() => {
   let courseIdx = 0; // 0 = Run 1, 1 = Run 2
   let factionId = "sunforged";
   let theme = null;
+  let bgId = "greenwood";
+  const bgImgs = {};
+  function getBgImg(id) {
+    if (!id || typeof Image === "undefined") return null;
+    if (!bgImgs[id]) {
+      const img = new Image();
+      img.src = `assets/arenas/${id}.jpg`;
+      bgImgs[id] = img;
+    }
+    const img = bgImgs[id];
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
   let onComplete = null;
   let onFail = null;
   let onCoin = null;
@@ -123,6 +135,7 @@ const Parkour = (() => {
     courseIdx = idx;
     factionId = fId || "sunforged";
     theme = opts.theme || null;
+    bgId = opts.expId || (factionId === "ashbound" ? "cinder_mines" : "greenwood");
     onComplete = cbComplete;
     onFail = cbFail;
     onCoin = opts.onCoin || null;
@@ -299,13 +312,24 @@ const Parkour = (() => {
       crystal: isSun ? "#5cd67d" : "#ff7733"
     };
 
-    // Rich themed sky/cavern gradient background filling 100% viewport
-    const bgG = ctx.createLinearGradient(0, 0, 0, vh);
-    bgG.addColorStop(0, th.wall);
-    bgG.addColorStop(0.55, th.floor);
-    bgG.addColorStop(1, "#090a12");
-    ctx.fillStyle = bgG;
-    ctx.fillRect(0, 0, vw, vh);
+    // Rich themed sky/cavern gradient background filling 100% viewport (plus illustrated dungeon artwork!)
+    const bgImg = getBgImg(bgId);
+    if (bgImg) {
+      const iw = bgImg.naturalWidth, ih = bgImg.naturalHeight;
+      const sc = Math.max((vw + 160) / iw, vh / ih);
+      const dw = iw * sc, dh = ih * sc;
+      const px = -((camX * 0.14) % 160);
+      ctx.drawImage(bgImg, px, (vh - dh) / 2, dw, dh);
+      ctx.fillStyle = "rgba(8, 10, 18, 0.44)";
+      ctx.fillRect(0, 0, vw, vh);
+    } else {
+      const bgG = ctx.createLinearGradient(0, 0, 0, vh);
+      bgG.addColorStop(0, th.wall);
+      bgG.addColorStop(0.55, th.floor);
+      bgG.addColorStop(1, "#090a12");
+      ctx.fillStyle = bgG;
+      ctx.fillRect(0, 0, vw, vh);
+    }
 
     // Subtle parallax pillars/ruins in background
     ctx.save();

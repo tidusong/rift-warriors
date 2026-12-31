@@ -16,6 +16,13 @@ function json(data, status = 200) {
 async function ensureTables(db) {
   await db.batch([
     db.prepare(
+      `CREATE TABLE IF NOT EXISTS announcements (
+        id TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        ts INTEGER NOT NULL
+      )`
+    ),
+    db.prepare(
       `CREATE TABLE IF NOT EXISTS player_identities (
         client_id TEXT PRIMARY KEY,
         username TEXT NOT NULL,
@@ -51,6 +58,18 @@ export async function onRequestPost({ request, env }) {
     if (!env.DB) return json({ error: "D1 not bound" }, 503);
     await ensureTables(env.DB);
     const body = await request.json();
+    if (body && body.action === "broadcast") {
+      const pass = request.headers.get("x-admin-pass") || "";
+      if (pass !== ADMIN_PASS) return json({ error: "Unauthorized" }, 401);
+      const text = String(body.text || "").trim().slice(0, 180);
+      if (!text) return json({ error: "Announcement text required" }, 400);
+      const now = Date.now();
+      const id = `an_${now}_${Math.random().toString(36).slice(2, 6)}`;
+      await env.DB.prepare(
+        `INSERT INTO announcements (id, text, ts) VALUES (?, ?, ?)`
+      ).bind(id, text, now).run();
+      return json({ ok: true, announcement: { id, text, ts: now } }, 201);
+    }
     const clientId = String(body.clientId || "anon").trim().slice(0, 64);
     const username = String(body.username || "").trim().slice(0, 28);
     if (!username) return json({ error: "Username required" }, 400);
@@ -94,7 +113,11 @@ export async function onRequestPost({ request, env }) {
       ).bind(id, clientId, lockedName, faction, level, location, now).run();
     }
 
-    return json({ ok: true, ts: now, username: lockedName, locked: true, autoAdmin });
+    const annRow = await env.DB.prepare(
+      `SELECT id, text, ts FROM announcements WHERE ts >= ? ORDER BY ts DESC LIMIT 1`
+    ).bind(now - 600000).first();
+
+    return json({ ok: true, ts: now, username: lockedName, locked: true, autoAdmin, announcement: annRow || null });
   } catch (err) {
     return json({ error: String(err.message || err) }, 500);
   }

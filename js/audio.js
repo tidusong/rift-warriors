@@ -171,6 +171,24 @@ const AudioSFX = (() => {
     if (!c || !musicMaster) return;
 
     const ch = CHORDS[stepIdx % CHORDS.length];
+    if (musicMode && musicMode.startsWith("dungeon:")) {
+      const z = musicMode.slice(8);
+      const barDur = 3.6;
+      const baseHz = z === "cinder_mines" ? 65.4 : z === "prism_caverns" ? 130.8 : z === "skyfall_ruins" ? 110 : z === "royal_citadel" ? 98 : 82.4;
+      playNote(baseHz, barDur + 0.6, "sine", 0.032, musicMaster, 340, 0);
+      playNote(baseHz * 1.5, barDur + 0.4, "triangle", 0.018, musicMaster, 520, 0.12);
+      if (z === "prism_caverns" || z === "skyfall_ruins") {
+        ch.arp.forEach((f, i) => playNote(f * 1.5, 0.9, "sine", 0.024, musicMaster, 2200, i * 0.62));
+      } else if (z === "cinder_mines") {
+        playDrum(0.11, musicMaster, 0.2, 62);
+        playDrum(0.08, musicMaster, 2.0, 56);
+      } else {
+        ch.arp.slice(0, 3).forEach((f, i) => playNote(f, 1.1, "triangle", 0.022, musicMaster, 1200, i * 0.85));
+      }
+      stepIdx++;
+      musicTimer = setTimeout(scheduleBar, barDur * 1000);
+      return;
+    }
     if (musicMode === "village") {
       // Gentle cozy acoustic-harp village loop (no heavy war drums!)
       const barDur = 3.8;
@@ -241,6 +259,22 @@ const AudioSFX = (() => {
       musicMaster = c.createGain();
       musicMaster.gain.setValueAtTime(0.001, c.currentTime);
       musicMaster.gain.linearRampToValueAtTime(Math.max(0.001, musicVolume * 0.65), c.currentTime + 1.0);
+      musicMaster.connect(c.destination);
+      musicPlaying = true;
+      stepIdx = 0;
+      scheduleBar();
+      return true;
+    },
+    startDungeonMusic(zoneId) {
+      musicMode = `dungeon:${zoneId || "greenwood"}`;
+      if (musicMuted) return false;
+      const c = ensure();
+      if (!c) return false;
+      if (c.state === "suspended") c.resume().catch(() => {});
+      if (musicPlaying) return true;
+      musicMaster = c.createGain();
+      musicMaster.gain.setValueAtTime(0.001, c.currentTime);
+      musicMaster.gain.linearRampToValueAtTime(Math.max(0.001, musicVolume * 0.58), c.currentTime + 1.0);
       musicMaster.connect(c.destination);
       musicPlaying = true;
       stepIdx = 0;

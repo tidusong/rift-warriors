@@ -734,6 +734,15 @@
           if (ap && ap.classList) ap.classList.remove("hidden");
           toast("🛡️ Secret Admin Username recognized — Admin Panel unlocked!");
         }
+        if (data.announcement && data.announcement.id && data.announcement.id !== lastBroadcastId) {
+          lastBroadcastId = data.announcement.id;
+          const b = document.getElementById("broadcastBanner");
+          const bt = document.getElementById("broadcastText");
+          if (b && bt && b.classList) {
+            bt.textContent = data.announcement.text;
+            b.classList.remove("hidden");
+          }
+        }
         if (data.username && data.username !== username) {
           try { if (typeof localStorage !== "undefined") localStorage.setItem(SHARED_NAME_KEY, data.username); } catch (_) {}
           const nm = document.getElementById("hudName");
@@ -977,6 +986,7 @@
       AudioSFX.stopTitleMusic();
       trainer = { x: 105, y: WORLD.height / 2 - 110 };
       const exp = isRaidMode ? EXPEDITIONS[raidBossIdx] : getActiveExp();
+      if (typeof AudioSFX.startDungeonMusic === "function") AudioSFX.startDungeonMusic(exp.id);
       props = [];
 
       // Circular floor spike traps scaled to full-screen arena
@@ -1421,6 +1431,7 @@
       },
       {
         theme: getActiveExp().theme,
+        expId: getActiveExp().id,
         onCoin: (g) => { player.gold += g; },
         onSlimeStomp: () => {
           slimeStomps++;
@@ -1958,13 +1969,50 @@
     return dist(px, py, x1 + t * dx, y1 + t * dy);
   }
 
+  let hitstopTimer = 0;
+  let combatCombo = 0;
+  let combatComboTimer = 0;
+  let lastBroadcastId = "";
+
   function damageEnemy(e, amount, heavy) {
     const gb = typeof GameSystems !== "undefined" ? GameSystems.getGearBonus() : { crit: 0 };
-    const isCrit = Math.random() < ((heavy ? 0.24 : 0.14) + (gb.crit || 0));
+    const pb = typeof GameSystems !== "undefined" && GameSystems.getPerkBonus ? GameSystems.getPerkBonus() : { crit: 0, lifesteal: 0 };
+    const isCrit = Math.random() < ((heavy ? 0.24 : 0.14) + (gb.crit || 0) + (pb.crit || 0));
     const dmg = Math.round(amount * (isCrit ? 1.55 : 1));
     e.hp -= dmg;
     e.hitFlash = settings.shakeFlash ? 0.12 : 0;
-    if (isCrit) AudioSFX.crit();
+    if (isCrit) {
+      AudioSFX.crit();
+      if (settings.shakeFlash) hitstopTimer = Math.max(hitstopTimer, 0.036);
+    }
+    if (pb.lifesteal > 0 && !e.isDummy) {
+      player.hp = Math.min(player.maxHp, player.hp + Math.max(1, Math.round(dmg * pb.lifesteal)));
+    }
+    if (!e.isDummy) {
+      combatCombo++;
+      combatComboTimer = 3.5;
+      // Elemental status effects on heavy ability hits
+      if (heavy) {
+        if (faction && faction.id === "sunforged") {
+          if (Math.random() < 0.45) e.burnTimer = Math.max(e.burnTimer || 0, 3.0);
+          if (Math.random() < 0.22 && !e.isBoss) e.stunTimer = Math.max(e.stunTimer || 0, 1.0);
+        } else {
+          if (Math.random() < 0.45) e.burnTimer = Math.max(e.burnTimer || 0, 3.4);
+          if (Math.random() < 0.35) e.slowTimer = Math.max(e.slowTimer || 0, 2.8);
+        }
+      }
+      // Boss Phase 2 Enrage cut-in at 50% HP!
+      if (e.isBoss && !e.phase2 && e.hp > 0 && e.hp <= e.maxHp * 0.5) {
+        e.phase2 = true;
+        e.speed = Math.round(e.speed * 1.28);
+        e.specialCd = Math.min(e.specialCd || 1, 0.6);
+        shake = Math.max(shake, 12);
+        AudioSFX.horn();
+        effects.push({ type: "ring", x: e.x, y: e.y, r: 150, color: "#ff4433", life: 0.65, maxLife: 0.65 });
+        spawnParticles(e.x, e.y, "#ff5533", 28, 240, 0.7);
+        toast(`🔥 ${e.name} ENRAGED — PHASE 2!`);
+      }
+    }
     addFloater(e.x + (Math.random() - 0.5) * 18, e.y - e.r - 6, isCrit ? `${dmg}!` : `${dmg}`, isCrit ? "#ffe169" : "#fff", isCrit ? 19 : 14);
     spawnParticles(e.x, e.y, e.color, isCrit ? 10 : 5, 130, 0.35);
     if (e.isDummy) {
@@ -2125,6 +2173,32 @@
   function update(dt) {
     time += dt;
     if (shake > 0) shake = Math.max(0, shake - dt * 28);
+    if (combatComboTimer > 0) {
+      combatComboTimer -= dt;
+      if (combatComboTimer <= 0) combatCombo = 0;
+    }
+    if (hitstopTimer > 0) {
+      hitstopTimer = Math.max(0, hitstopTimer - dt);
+      return;
+    }
+    // Tick elemental status effects (Burn / Slow / Stun) on active enemies
+    if (mode === "play" && enemies.length > 0) {
+      enemies.slice().forEach((e) => {
+        if (e.burnTimer > 0) {
+          e.burnTimer -= dt;
+          e.burnTick = (e.burnTick || 0) - dt;
+          if (e.burnTick <= 0) {
+            e.burnTick = 0.6;
+            const bDmg = Math.max(4, Math.round(6 + player.level * 1.8));
+            e.hp -= bDmg;
+            addFloater(e.x, e.y - e.r - 12, `🔥${bDmg}`, "#ff8844", 12);
+            if (e.hp <= 0 && !e.isDummy) handleEnemyDeath(e);
+          }
+        }
+        if (e.slowTimer > 0) e.slowTimer -= dt;
+        if (e.stunTimer > 0) e.stunTimer -= dt;
+      });
+    }
 
     if (mode === "story") {
       Cutscene.update(dt);
@@ -3083,6 +3157,50 @@
     if (villageState) {
       WorldArt.drawMinimap(ctx, vw, vh, WORLD, props, villageState, trainer, player, faction, time);
     }
+
+    // Combat polish overlays: Status icons above enemies, Boss Phase 2 aura, Low-HP red vignette & COMBO counter
+    if (faction && mode === "play") {
+      ctx.save();
+      ctx.translate(-camX, -camY);
+      enemies.forEach((e) => {
+        if (e.isBoss && e.phase2) {
+          ctx.strokeStyle = "#ff4422";
+          ctx.globalAlpha = 0.45 + Math.sin(time * 9) * 0.25;
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 12 + Math.sin(time * 8) * 3, 0, Math.PI * 2); ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        const icons = (e.burnTimer > 0 ? "🔥" : "") + (e.slowTimer > 0 ? "❄️" : "") + (e.stunTimer > 0 ? "⚡" : "");
+        if (icons) {
+          ctx.font = "15px Segoe UI Emoji, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(icons, e.x, e.y - e.r - 22);
+        }
+      });
+      ctx.restore();
+
+      if (player.hp > 0 && player.hp / player.maxHp < 0.25) {
+        const pulse = 0.18 + Math.sin(time * 6) * 0.10;
+        const lv = ctx.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.3, vw / 2, vh / 2, Math.max(vw, vh) * 0.65);
+        lv.addColorStop(0, "rgba(180, 0, 0, 0)");
+        lv.addColorStop(1, `rgba(210, 20, 20, ${pulse})`);
+        ctx.fillStyle = lv;
+        ctx.fillRect(0, 0, vw, vh);
+      }
+
+      if (combatCombo >= 3 && !villageState) {
+        ctx.save();
+        ctx.font = "900 22px Segoe UI, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#ffe169";
+        ctx.strokeStyle = "#1c1310";
+        ctx.lineWidth = 4;
+        const txt = `COMBO x${combatCombo}!`;
+        ctx.strokeText(txt, 22, 178);
+        ctx.fillText(txt, 22, 178);
+        ctx.restore();
+      }
+    }
   }
 
   function renderPrologue() {
@@ -3559,11 +3677,57 @@
   // Inventory / Achievements / Leaderboard modals
   const applyGearHp = () => {
     const gb = typeof GameSystems !== "undefined" ? GameSystems.getGearBonus() : { hp: 0 };
+    const pb = typeof GameSystems !== "undefined" && GameSystems.getPerkBonus ? GameSystems.getPerkBonus() : { hp: 0 };
     const base = 130 + (player.level - 1) * 26 + (player.armorTier === 1 ? 35 : player.armorTier === 2 ? 90 : player.armorTier >= 3 ? 175 : 0) + (player.buff && player.buff.id === "vigor" ? 25 : 0);
-    player.maxHp = base + (gb.hp || 0);
+    player.maxHp = base + (gb.hp || 0) + (pb.hp || 0);
     player.hp = Math.min(player.maxHp, player.hp);
     updateHUD();
   };
+  addClick("btnOpenPerks", () => {
+    if (typeof GameSystems === "undefined" || !GameSystems.renderPerks) return;
+    mode = "paused";
+    GameSystems.renderPerks(player.level, (pd) => {
+      AudioSFX.train();
+      applyGearHp();
+      toast(`Upgraded ${pd.icon} ${pd.name}!`);
+    });
+    const ov = document.getElementById("perksOverlay");
+    if (ov && ov.classList) ov.classList.add("active");
+  });
+  addClick("btnClosePerks", () => {
+    const ov = document.getElementById("perksOverlay");
+    if (ov && ov.classList) ov.classList.remove("active");
+    closeModals();
+  });
+  addClick("btnCloseProfile", () => {
+    const ov = document.getElementById("profileOverlay");
+    if (ov && ov.classList) ov.classList.remove("active");
+  });
+  addClick("btnCloseBroadcast", () => {
+    const b = document.getElementById("broadcastBanner");
+    if (b && b.classList) b.classList.add("hidden");
+  });
+  addClick("btnAdminBroadcast", async () => {
+    const inp = document.getElementById("adminBroadcastInput");
+    if (!inp || !isAdmin) return;
+    const text = String(inp.value || "").trim();
+    if (!text) return;
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-pass": "DanCode" },
+        body: JSON.stringify({ action: "broadcast", text })
+      });
+      if (res.ok) {
+        inp.value = "";
+        AudioSFX.horn();
+        toast("📢 Broadcast sent to ALL online players!");
+        const b = document.getElementById("broadcastBanner");
+        const bt = document.getElementById("broadcastText");
+        if (b && bt && b.classList) { bt.textContent = text; b.classList.remove("hidden"); }
+      }
+    } catch (_) { toast("Could not send broadcast."); }
+  });
   addClick("btnOpenBag", () => {
     if (typeof GameSystems === "undefined") return;
     mode = "paused";
@@ -3857,6 +4021,9 @@
       }
     } else if (k === "i") {
       const b = document.getElementById("btnOpenBag");
+      if (b) b.click();
+    } else if (k === "p") {
+      const b = document.getElementById("btnOpenPerks");
       if (b) b.click();
     } else if (k === "h") {
       usePotion();
