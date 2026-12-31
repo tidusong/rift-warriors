@@ -249,7 +249,8 @@
           bountyVanguardAccepted: player.bountyVanguardAccepted,
           bountyVanguardClaimed: player.bountyVanguardClaimed,
           buff: player.buff ? { ...player.buff } : null,
-          ranks: { ...player.ranks }
+          ranks: { ...player.ranks },
+          loadout: Array.isArray(player.loadout) ? [...player.loadout] : []
         }
       };
       if (typeof localStorage !== "undefined") {
@@ -1085,19 +1086,39 @@
     });
   }
 
-  // UI: Action Bar (only shows abilities you have learned + potions if you carry any!)
+  const LOADOUT_KEYS = ["Q", "E", "R", "1", "2", "3"];
+  function ensureLoadout() {
+    if (!faction || !player) return [];
+    if (!Array.isArray(player.loadout)) player.loadout = [];
+    // Keep only valid learned abilities
+    player.loadout = player.loadout.filter((id) => (player.ranks[id] || 0) > 0).slice(0, 6);
+    if (player.loadout.length === 0) {
+      faction.abilities.forEach((ab) => {
+        if ((player.ranks[ab.id] || 0) > 0 && player.loadout.length < 6 && !player.loadout.includes(ab.id)) {
+          player.loadout.push(ab.id);
+        }
+      });
+    }
+    return player.loadout;
+  }
+
+  // UI: Action Bar (shows up to 6 equipped learned abilities mapped to Q,E,R,1,2,3 + potions!)
   function buildActionBar() {
     const bar = document.getElementById("actionBar");
     bar.innerHTML = "";
-    faction.abilities.forEach((ab) => {
-      const rank = player.ranks[ab.id];
+    const lo = ensureLoadout();
+    lo.forEach((abId, idx) => {
+      const ab = faction.abilities.find((a) => a.id === abId);
+      if (!ab) return;
+      const rank = player.ranks[ab.id] || 0;
       if (rank <= 0) return;
+      const hk = LOADOUT_KEYS[idx] || ab.key;
       const slot = document.createElement("div");
       slot.className = "slot";
       slot.dataset.ab = ab.id;
-      slot.title = `${ab.name} (Rank ${rank})`;
+      slot.title = `${ab.name} (Rank ${rank}) — Key ${hk}`;
       slot.innerHTML = `
-        <span class="slot-key">${ab.key}</span>
+        <span class="slot-key">${hk}</span>
         <span class="slot-icon">${ab.icon}</span>
         <span class="slot-rank">R${rank}</span>
         <div class="slot-cd hidden" id="cd-${ab.id}"></div>
@@ -1294,31 +1315,66 @@
     if (!faction) return;
     AudioSFX.click();
     mode = "paused";
-    document.getElementById("spellbookTitle").textContent = `${faction.shortName} Spellbook`;
+    const lo = ensureLoadout();
+    document.getElementById("spellbookTitle").textContent = `${faction.shortName} Spellbook (${lo.length}/6 Equipped)`;
     const list = document.getElementById("spellbookList");
     list.innerHTML = "";
+
+    // Equipped Loadout Bar summary at top of Spellbook
+    const barInfo = document.createElement("div");
+    barInfo.className = "ability-row maxed";
+    barInfo.style.gridTemplateColumns = "1fr";
+    const chips = LOADOUT_KEYS.map((hk, i) => {
+      const ab = lo[i] ? faction.abilities.find((a) => a.id === lo[i]) : null;
+      return `<span class="rank-pill" style="padding:4px 10px;font-size:12px;"><strong>${hk}:</strong> ${ab ? `${ab.icon} ${ab.name}` : "Empty"}</span>`;
+    }).join(" ");
+    barInfo.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${chips}</div>`;
+    list.appendChild(barInfo);
+
     faction.abilities.forEach((ab) => {
-      const rank = player.ranks[ab.id];
+      const rank = player.ranks[ab.id] || 0;
       const spec = rank > 0 ? ab.ranks[rank - 1] : ab.ranks[0];
+      const eqIdx = lo.indexOf(ab.id);
+      const isEq = eqIdx !== -1;
       const row = document.createElement("div");
-      row.className = "ability-row" + (rank > 0 ? " maxed" : "");
+      row.className = "ability-row" + (isEq ? " maxed" : "");
       row.innerHTML = `
         <div class="ability-icon-box">
-          <span class="ability-key-tag">${ab.key}</span>
+          <span class="ability-key-tag">${isEq ? LOADOUT_KEYS[eqIdx] : `Lv${ab.tier || 1}`}</span>
           ${ab.icon}
         </div>
         <div>
           <div class="ability-title-row">
             <span class="ability-name">${ab.name}</span>
-            <span class="rank-pill">${rank > 0 ? `Rank ${rank}` : "Untrained"}</span>
+            <span class="rank-pill">${rank > 0 ? `Rank ${rank}` : `Lv ${ab.tier || 1} • ${spec.cost}g`}</span>
           </div>
           <div class="ability-desc">${ab.desc}</div>
           <div class="ability-stats">Energy: ${ab.energy} • CD: ${spec.cd || ab.cd}s</div>
         </div>
         <div class="train-action">
-          <span class="req-text ${rank > 0 ? "ok" : ""}">${rank > 0 ? "Active" : `Visit ${faction.trainer.name}`}</span>
+          ${rank <= 0
+            ? `<span class="req-text">Train at ${faction.trainer.name}</span>`
+            : isEq
+              ? `<button class="btn btn-ghost" style="padding:6px 12px;font-size:11.5px;">Unequip (${LOADOUT_KEYS[eqIdx]})</button>`
+              : `<button class="btn btn-gold" style="padding:6px 12px;font-size:11.5px;" ${lo.length >= 6 ? "disabled" : ""}>Equip Slot</button>`}
         </div>
       `;
+      if (rank > 0) {
+        const btn = row.querySelector && row.querySelector("button");
+        if (btn && btn.addEventListener) {
+          btn.addEventListener("click", () => {
+            if (isEq) {
+              player.loadout = lo.filter((id) => id !== ab.id);
+            } else if (lo.length < 6) {
+              player.loadout = [...lo, ab.id];
+            }
+            AudioSFX.click();
+            buildActionBar();
+            saveGame(false);
+            openSpellbook();
+          });
+        }
+      }
       list.appendChild(row);
     });
     spellbookOverlay.classList.add("active");
@@ -4103,8 +4159,14 @@
     } else if (k === "k") {
       openSpellbook();
     } else {
-      const ab = faction.abilities.find((a) => a.key.toLowerCase() === k);
-      if (ab) castAbility(ab.id);
+      const lo = ensureLoadout();
+      const idx = LOADOUT_KEYS.map((x) => x.toLowerCase()).indexOf(k);
+      if (idx !== -1 && lo[idx]) {
+        castAbility(lo[idx]);
+      } else {
+        const ab = faction.abilities.find((a) => a.key.toLowerCase() === k);
+        if (ab) castAbility(ab.id);
+      }
     }
   });
   window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
