@@ -16,6 +16,13 @@ function json(data, status = 200) {
 async function ensureTables(db) {
   await db.batch([
     db.prepare(
+      `CREATE TABLE IF NOT EXISTS player_identities (
+        client_id TEXT PRIMARY KEY,
+        username TEXT NOT NULL,
+        created_ts INTEGER NOT NULL
+      )`
+    ),
+    db.prepare(
       `CREATE TABLE IF NOT EXISTS presence (
         client_id TEXT PRIMARY KEY,
         username TEXT NOT NULL,
@@ -53,6 +60,18 @@ export async function onRequestPost({ request, env }) {
     const isJoin = !!body.isJoin;
     const now = Date.now();
 
+    // Server-side permanent username lock per client_id (cannot be overwritten!)
+    const existing = await env.DB.prepare(
+      `SELECT username FROM player_identities WHERE client_id = ?`
+    ).bind(clientId).first();
+    let lockedName = existing && existing.username ? String(existing.username) : "";
+    if (!lockedName) {
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO player_identities (client_id, username, created_ts) VALUES (?, ?, ?)`
+      ).bind(clientId, username, now).run();
+      lockedName = username;
+    }
+
     await env.DB.prepare(
       `INSERT INTO presence (client_id, username, faction, level, location, last_seen)
        VALUES (?, ?, ?, ?, ?, ?)
@@ -62,17 +81,17 @@ export async function onRequestPost({ request, env }) {
          level = excluded.level,
          location = excluded.location,
          last_seen = excluded.last_seen`
-    ).bind(clientId, username, faction, level, location, now).run();
+    ).bind(clientId, lockedName, faction, level, location, now).run();
 
     if (isJoin) {
       const id = `jh_${now}_${Math.random().toString(36).slice(2, 8)}`;
       await env.DB.prepare(
         `INSERT INTO player_history (id, client_id, username, faction, level, location, joined_ts)
          VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).bind(id, clientId, username, faction, level, location, now).run();
+      ).bind(id, clientId, lockedName, faction, level, location, now).run();
     }
 
-    return json({ ok: true, ts: now });
+    return json({ ok: true, ts: now, username: lockedName, locked: true });
   } catch (err) {
     return json({ error: String(err.message || err) }, 500);
   }

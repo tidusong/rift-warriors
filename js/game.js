@@ -671,7 +671,10 @@
 
   function setPlayerUsername(name) {
     try {
-      if (typeof localStorage !== "undefined") localStorage.setItem(SHARED_NAME_KEY, name);
+      if (typeof localStorage === "undefined") return;
+      // Truly permanent: never overwrite an already-locked username!
+      if ((localStorage.getItem(SHARED_NAME_KEY) || "").trim()) return;
+      localStorage.setItem(SHARED_NAME_KEY, name);
     } catch (_) {}
   }
 
@@ -721,6 +724,12 @@
           location: getLocationLabel(),
           isJoin: !!isJoin
         })
+      }).then((r) => (r.ok ? r.json() : null)).then((data) => {
+        if (data && data.username && data.username !== username) {
+          try { if (typeof localStorage !== "undefined") localStorage.setItem(SHARED_NAME_KEY, data.username); } catch (_) {}
+          const nm = document.getElementById("hudName");
+          if (nm) nm.textContent = data.username;
+        }
       }).catch(() => {});
     } catch (_) {}
   }
