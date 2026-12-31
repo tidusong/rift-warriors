@@ -1261,6 +1261,137 @@ const CartoonSprites = (() => {
     ctx.save();
     ctx.translate(x, y - bob);
     ctx.scale(1.42, 1.42);
+    ctx.scale(facing, 1);
+
+    // 4 COMPLETELY DISTINCT CUSTOM BOSS BODIES (Greenwood uses default warlord/valkyrie below!)
+    if (e.bossId === "prism_caverns") {
+      // CRYSTAL WEAVER VEX — Hovering Amethyst Crystal Mage (no legs!)
+      const hover = Math.sin(time * 3.8) * 5;
+      ctx.translate(0, hover - 4);
+      // Floating crystalline cloak
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(-18, 22);
+      ctx.lineTo(-6, 16);
+      ctx.lineTo(0, 26);
+      ctx.lineTo(7, 16);
+      ctx.lineTo(18, 22);
+      ctx.closePath();
+      fillStroke(ctx, flash ? "#fff" : "#5e2d9e", INK, 2.4);
+      // Inner prism core
+      ctx.fillStyle = "#7cf8ff";
+      ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(6, 5); ctx.lineTo(0, 14); ctx.lineTo(-6, 5); ctx.closePath(); ctx.fill();
+      // Giant floating diamond crystal head
+      ctx.beginPath();
+      ctx.moveTo(0, -39);
+      ctx.lineTo(13, -21);
+      ctx.lineTo(0, -9);
+      ctx.lineTo(-13, -21);
+      ctx.closePath();
+      fillStroke(ctx, flash ? "#fff" : "#d08aff", INK, 2.4);
+      drawEyes(ctx, 2, -21, time, 9.2, "glowing", "#7cf8ff");
+      // Glowing Crystal Staff
+      ctx.strokeStyle = "#2b1640"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(16, -24); ctx.lineTo(22, 20); ctx.stroke();
+      ctx.fillStyle = "#7cf8ff";
+      ctx.beginPath(); ctx.arc(16, -27, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (e.bossId === "cinder_mines") {
+      // FORGE TYRANT KARG — Colossal Molten Iron Furnace Golem
+      drawBoots(ctx, 20, 9, stride, "#1e1210", "#3b231e", 1.25);
+      // Twin iron smokestack shoulders
+      for (const sx of [-16, 16]) {
+        roundRectPath(ctx, sx - 5, -24, 10, 14, 3);
+        fillStroke(ctx, "#3d2e2b", INK, 2.2);
+        ctx.fillStyle = "#ff8833";
+        ctx.beginPath(); ctx.arc(sx, -25, 3.5 + Math.sin(time * 8 + sx), 0, Math.PI * 2); ctx.fill();
+      }
+      // Massive square furnace torso
+      roundRectPath(ctx, -19, -14, 38, 28, 6);
+      fillStroke(ctx, flash ? "#fff" : "#422723", INK, 2.8);
+      // Glowing molten furnace grate belly
+      roundRectPath(ctx, -10, -6, 20, 14, 3);
+      fillStroke(ctx, "#ff621a", INK, 2);
+      ctx.fillStyle = "#ffe066";
+      ctx.fillRect(-6, -3, 12, 8);
+      // Armored horned head
+      roundRectPath(ctx, -11, -30, 22, 18, 5);
+      fillStroke(ctx, flash ? "#fff" : "#2f1b19", INK, 2.5);
+      drawEyes(ctx, 2, -21, time, 9.3, "glowing", "#ffaa22");
+      // Giant molten forge hammer
+      ctx.strokeStyle = "#1c1310"; ctx.lineWidth = 4.5;
+      ctx.beginPath(); ctx.moveTo(19, -4); ctx.lineTo(28, -26); ctx.stroke();
+      roundRectPath(ctx, 18, -36, 20, 14, 3);
+      fillStroke(ctx, "#ff551a", INK, 2.4);
+      ctx.restore();
+      return;
+    }
+
+    if (e.bossId === "skyfall_ruins") {
+      // STORM WARDEN AERA — Winged Celestial Lightning Valkyrie
+      const flap = Math.sin(time * 6.5) * 6;
+      // Huge wide feathered cyan-white wings
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * 6, -10);
+        ctx.quadraticCurveTo(s * 34, -30 + flap, s * 38, -4 + flap * 0.5);
+        ctx.quadraticCurveTo(s * 24, 2, s * 10, 4);
+        ctx.closePath();
+        fillStroke(ctx, flash ? "#fff" : "#b8f4ff", INK, 2.2);
+      }
+      // Sleek hovering sapphire robe/armor
+      ctx.beginPath();
+      ctx.moveTo(-10, -10); ctx.lineTo(10, -10); ctx.lineTo(13, 19); ctx.lineTo(0, 12); ctx.lineTo(-13, 19); ctx.closePath();
+      fillStroke(ctx, flash ? "#fff" : "#29699e", INK, 2.4);
+      // Glowing lightning emblem
+      ctx.fillStyle = "#fff48a";
+      ctx.beginPath(); ctx.arc(0, -1, 5, 0, Math.PI * 2); ctx.fill();
+      // Storm Helm
+      ctx.beginPath(); ctx.arc(0, -20, 10.5, 0, Math.PI * 2);
+      fillStroke(ctx, flash ? "#fff" : "#dcefff", INK, 2.3);
+      drawEyes(ctx, 2, -20, time, 9.4, "glowing", "#4ce6ff");
+      // Crackling Lightning Spear
+      ctx.strokeStyle = "#5ee6ff"; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(16, 18); ctx.lineTo(24, -30); ctx.stroke();
+      ctx.fillStyle = "#fff48a";
+      ctx.beginPath(); ctx.moveTo(24, -40); ctx.lineTo(29, -28); ctx.lineTo(19, -28); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (e.bossId === "royal_citadel") {
+      // CROWNBREAKER SOVEREIGN — Towering Gilded Colossus in Crimson Cape
+      const cw = Math.sin(time * 5) * 4;
+      ctx.beginPath();
+      ctx.moveTo(-14, -12); ctx.quadraticCurveTo(-30, 6, -32 + cw, 24); ctx.lineTo(12, 24); ctx.lineTo(14, -12); ctx.closePath();
+      fillStroke(ctx, "#a81f2a", INK, 2.5);
+      drawBoots(ctx, 20, 8, stride, "#3b2c12", "#f0c850", 1.15);
+      roundRectPath(ctx, -17, -14, 34, 26, 7);
+      fillStroke(ctx, flash ? "#fff" : "#f5cf5e", INK, 2.7);
+      ctx.fillStyle = "#c92836";
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(7, 2); ctx.lineTo(0, 10); ctx.lineTo(-7, 2); ctx.closePath(); ctx.fill();
+      // Royal white-gold helm
+      ctx.beginPath(); ctx.arc(0, -23, 12, 0, Math.PI * 2);
+      fillStroke(ctx, flash ? "#fff" : "#fff0be", INK, 2.5);
+      drawEyes(ctx, 2.5, -23, time, 9.5, "glowing", "#ffcf33");
+      // Giant Golden Greatsword
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+      ctx.fillStyle = "#ffe58f";
+      ctx.beginPath(); ctx.moveTo(20, 6); ctx.lineTo(30, -34); ctx.lineTo(36, -30); ctx.lineTo(26, 8); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(x, y - bob);
+    ctx.scale(1.42, 1.42);
 
     ctx.save();
     ctx.scale(facing, 1);
