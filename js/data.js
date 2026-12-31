@@ -713,7 +713,13 @@ const FACTIONS = {
     const f = FACTIONS[fId];
     if (!f || !Array.isArray(f.abilities)) continue;
     f.abilities.forEach((a, i) => { a.tier = i < 5 ? 1 : 2; });
-    EXTRA[fId].forEach((a) => f.abilities.push(a));
+    EXTRA[fId].forEach((a) => {
+      a.maxRank = a.ranks.length;
+      a.ranks.forEach((rk) => {
+        if (typeof rk.level !== "number") rk.level = rk.levelReq || a.tier || 1;
+      });
+      f.abilities.push(a);
+    });
   }
 })();
 

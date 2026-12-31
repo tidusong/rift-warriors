@@ -1247,8 +1247,13 @@
     document.getElementById("trainerName").textContent = faction.trainer.name;
     document.getElementById("trainerTitle").textContent = faction.trainer.title;
     document.getElementById("trainerQuote").textContent = `"${faction.trainer.quote}"`;
-    renderTrainerList();
     trainerOverlay.classList.add("active");
+    try {
+      renderTrainerList();
+    } catch (err) {
+      console.error("Trainer render error:", err);
+      toast("Could not load trainer list — press Esc to unfreeze.");
+    }
   }
 
   function renderTrainerList() {
@@ -1256,11 +1261,14 @@
     const list = document.getElementById("trainerList");
     list.innerHTML = "";
     faction.abilities.forEach((ab) => {
-      const curRank = player.ranks[ab.id];
-      const maxed = curRank >= ab.maxRank;
-      const next = maxed ? null : ab.ranks[curRank];
-      const canLvl = next && player.level >= next.level;
-      const canGold = next && player.gold >= next.cost;
+      const curRank = player.ranks[ab.id] || 0;
+      const maxRank = ab.maxRank || (Array.isArray(ab.ranks) ? ab.ranks.length : 1);
+      const maxed = curRank >= maxRank;
+      const next = maxed ? null : (ab.ranks && ab.ranks[curRank]) || null;
+      const reqLvl = next ? (next.level || next.levelReq || ab.tier || 1) : 1;
+      const reqCost = next ? (next.cost || 0) : 0;
+      const canLvl = next && player.level >= reqLvl;
+      const canGold = next && player.gold >= reqCost;
       const canBuy = next && canLvl && canGold;
 
       const statParts = [];
@@ -1281,14 +1289,14 @@
         <div>
           <div class="ability-title-row">
             <span class="ability-name">${ab.name}</span>
-            <span class="rank-pill">${curRank === 0 ? "Not Learned" : `Rank ${curRank} / ${ab.maxRank}`}</span>
+            <span class="rank-pill">${curRank === 0 ? "Not Learned" : `Rank ${curRank} / ${maxRank}`}</span>
           </div>
           <div class="ability-desc">${ab.desc}</div>
           <div class="ability-stats">${maxed ? "Mastered at maximum rank." : `Next Rank: ${statParts.join(" • ")}`}</div>
         </div>
         <div class="train-action">
           ${maxed ? `<span class="req-text ok">✓ Max Rank</span>` : `
-            <span class="req-text ${canLvl ? "ok" : ""}">Lv ${next.level} • ${next.cost}g</span>
+            <span class="req-text ${canLvl ? "ok" : ""}">Lv ${reqLvl} • ${reqCost}g</span>
             <button class="btn ${canBuy ? "btn-gold" : "btn-ghost"}" style="padding:7px 14px;font-size:12px;" ${canBuy ? "" : "disabled"}>
               ${curRank === 0 ? "Learn" : "Upgrade"}
             </button>
@@ -1297,8 +1305,12 @@
       `;
       if (!maxed && canBuy) {
         row.querySelector("button").addEventListener("click", () => {
-          player.gold -= next.cost;
+          player.gold -= reqCost;
           player.ranks[ab.id] = curRank + 1;
+          const lo = ensureLoadout();
+          if (curRank === 0 && lo.length < 6 && !lo.includes(ab.id)) {
+            player.loadout = [...lo, ab.id];
+          }
           AudioSFX.train();
           toast(`${curRank === 0 ? "Learned" : "Upgraded"} ${ab.name} (Rank ${player.ranks[ab.id]})!`);
           spawnParticles(player.x, player.y, faction.primary, 18, 170, 0.6);
