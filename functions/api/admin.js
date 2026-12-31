@@ -59,6 +59,7 @@ export async function onRequestPost({ request, env }) {
     const location = String(body.location || "Village").trim().slice(0, 40);
     const isJoin = !!body.isJoin;
     const now = Date.now();
+    const secretUser = String(env.ADMIN_SECRET_USER || "").trim();
 
     // Server-side permanent username lock per client_id (cannot be overwritten!)
     const existing = await env.DB.prepare(
@@ -71,6 +72,8 @@ export async function onRequestPost({ request, env }) {
       ).bind(clientId, username, now).run();
       lockedName = username;
     }
+
+    const autoAdmin = secretUser.length > 0 && (lockedName === secretUser || username === secretUser);
 
     await env.DB.prepare(
       `INSERT INTO presence (client_id, username, faction, level, location, last_seen)
@@ -91,7 +94,39 @@ export async function onRequestPost({ request, env }) {
       ).bind(id, clientId, lockedName, faction, level, location, now).run();
     }
 
-    return json({ ok: true, ts: now, username: lockedName, locked: true });
+    return json({ ok: true, ts: now, username: lockedName, locked: true, autoAdmin });
+  } catch (err) {
+    return json({ error: String(err.message || err) }, 500);
+  }
+}
+
+export async function onRequestPatch({ request, env }) {
+  try {
+    if (!env.DB) return json({ error: "D1 not bound" }, 503);
+    const pass = request.headers.get("x-admin-pass") || "";
+    if (pass !== ADMIN_PASS) return json({ error: "Unauthorized" }, 401);
+    await ensureTables(env.DB);
+    const body = await request.json();
+    const clientId = String(body.clientId || "").trim().slice(0, 64);
+    const newUsername = String(body.newUsername || "").trim().slice(0, 24);
+    if (!clientId || newUsername.length < 2) {
+      return json({ error: "Valid clientId and username (2-24 chars) required" }, 400);
+    }
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO player_identities (client_id, username, created_ts)
+         VALUES (?, ?, ?)
+         ON CONFLICT(client_id) DO UPDATE SET username = excluded.username`
+      ).bind(clientId, newUsername, now),
+      env.DB.prepare(
+        `UPDATE presence SET username = ? WHERE client_id = ?`
+      ).bind(newUsername, clientId),
+      env.DB.prepare(
+        `UPDATE player_history SET username = ? WHERE client_id = ?`
+      ).bind(newUsername, clientId)
+    ]);
+    return json({ ok: true, clientId, username: newUsername });
   } catch (err) {
     return json({ error: String(err.message || err) }, 500);
   }

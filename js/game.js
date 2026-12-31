@@ -725,7 +725,16 @@
           isJoin: !!isJoin
         })
       }).then((r) => (r.ok ? r.json() : null)).then((data) => {
-        if (data && data.username && data.username !== username) {
+        if (!data) return;
+        if (data.autoAdmin && !isAdmin) {
+          isAdmin = true;
+          const sb = document.getElementById("btnAdminSkip");
+          if (sb && sb.classList) sb.classList.remove("hidden");
+          const ap = document.getElementById("btnAdminPanel");
+          if (ap && ap.classList) ap.classList.remove("hidden");
+          toast("🛡️ Secret Admin Username recognized — Admin Panel unlocked!");
+        }
+        if (data.username && data.username !== username) {
           try { if (typeof localStorage !== "undefined") localStorage.setItem(SHARED_NAME_KEY, data.username); } catch (_) {}
           const nm = document.getElementById("hudName");
           if (nm) nm.textContent = data.username;
@@ -759,6 +768,32 @@
     return new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   }
 
+  async function adminRenamePlayer(targetClientId, newName) {
+    const clean = String(newName || "").trim().slice(0, 24);
+    if (!isAdmin || clean.length < 2) {
+      toast("Username must be at least 2 characters.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "x-admin-pass": "DanCode" },
+        body: JSON.stringify({ clientId: targetClientId, newUsername: clean })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (targetClientId === getClientId()) {
+        try { if (typeof localStorage !== "undefined") localStorage.setItem(SHARED_NAME_KEY, clean); } catch (_) {}
+        const nm = document.getElementById("hudName");
+        if (nm) nm.textContent = clean;
+      }
+      AudioSFX.coin();
+      toast(`Renamed player to ${clean}!`);
+      fetchAdminPanel();
+    } catch (_) {
+      toast("Could not rename player (check connection).");
+    }
+  }
+
   async function fetchAdminPanel() {
     const countEl = document.getElementById("adminLiveCount");
     const liveList = document.getElementById("adminLiveList");
@@ -782,9 +817,22 @@
               <span class="admin-tag ${p.faction === "ashbound" ? "ash" : "sun"}">${p.faction === "ashbound" ? "Ash" : "Sun"} Lv.${p.level || 1}</span>
               <span class="admin-tag loc">${escapeAdminHtml(p.location || "Village")}</span>
             </div>
-            <span class="admin-time">${formatRelTime(p.last_seen, now)}</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button class="admin-edit-btn" data-cid="${escapeAdminHtml(p.client_id)}" data-uname="${escapeAdminHtml(p.username)}" title="Rename player (Admin)">✏️</button>
+              <span class="admin-time">${formatRelTime(p.last_seen, now)}</span>
+            </div>
           </div>`).join("")
         : `<div class="comment-empty" style="padding:14px;">No active players right now.</div>`;
+      if (typeof liveList.querySelectorAll === "function") {
+        liveList.querySelectorAll(".admin-edit-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const next = typeof prompt === "function"
+              ? prompt(`Rename "${btn.dataset.uname}" to:`, btn.dataset.uname)
+              : null;
+            if (next && next.trim()) adminRenamePlayer(btn.dataset.cid, next);
+          });
+        });
+      }
 
       const hist = data.history || [];
       histList.innerHTML = hist.length
@@ -3558,6 +3606,12 @@
   addClick("btnAdminPanel", openAdminPanel);
   addClick("btnCloseAdmin", closeAdminPanel);
   addClick("btnAdminRefresh", () => { AudioSFX.click(); fetchAdminPanel(); });
+  addClick("btnAdminRenameSelf", () => {
+    const inp = document.getElementById("adminSelfNameInput");
+    if (!inp) return;
+    adminRenamePlayer(getClientId(), inp.value);
+    inp.value = "";
+  });
   const submitRequiredUsername = () => {
     const inp = document.getElementById("reqUsernameInput");
     const err = document.getElementById("reqUsernameError");

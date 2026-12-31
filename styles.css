@@ -2234,6 +2234,29 @@ html, body {
   color: #f3ce78;
 }
 
+.admin-rename-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 18px 6px;
+  background: #141828;
+  border-bottom: 1px solid #2a314a;
+}
+
+.admin-edit-btn {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(212, 173, 85, 0.55);
+  background: rgba(212, 173, 85, 0.14);
+  color: #f6d584;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.admin-edit-btn:hover {
+  background: rgba(212, 173, 85, 0.3);
+}
+
 .admin-list {
   max-height: 22vh;
   overflow-y: auto;
